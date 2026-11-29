@@ -43,3 +43,6 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Saha denemesi verisi (gerçek etiket UID'leri); örnek: tool/field_seed.example.json
+/tool/field_seed.json

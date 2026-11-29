@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_blind_navigation/debug/field_seed.dart';
+import 'package:flutter_blind_navigation/modules/home/home_controller.dart';
+import 'package:flutter_blind_navigation/modules/home/home_page.dart';
 import 'package:flutter_blind_navigation/modules/test_page/basic_test_controller.dart';
-import 'package:flutter_blind_navigation/modules/test_page/basic_test_page.dart';
 import 'package:flutter_blind_navigation/service/database_service.dart';
 import 'package:flutter_blind_navigation/service/nfc_service.dart';
 import 'package:flutter_blind_navigation/service/stt_service.dart';
 import 'package:flutter_blind_navigation/service/tts_service.dart';
+import 'package:flutter_blind_navigation/theme/app_theme.dart';
 import 'package:get/get.dart';
 
 void main() async {
@@ -12,8 +15,11 @@ void main() async {
   await Get.putAsync(() => TtsService().init());
   await Get.putAsync(() => SttService().init());
   await Get.putAsync(() => DatabaseService().init());
+  // Yalnızca debug: --dart-define-from-file ile verilen saha verisini yükler.
+  await runFieldSeedInDebug(Get.find<DatabaseService>().db);
   await Get.putAsync(() => NfcService().init());
-  
+
+  Get.lazyPut<HomeController>(() => HomeController());
   Get.lazyPut<BasicTestController>(() => BasicTestController());
   runApp(const MainApp());
 }
@@ -23,6 +29,11 @@ class MainApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(home: BasicTestPage());
+    return MaterialApp(
+      title: 'Dijital Kampüs Asistanı',
+      debugShowCheckedModeBanner: false,
+      theme: buildAppTheme(),
+      home: const HomePage(),
+    );
   }
 }
