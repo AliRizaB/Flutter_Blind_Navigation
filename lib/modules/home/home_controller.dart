@@ -37,6 +37,9 @@ enum RouteStatus {
   /// Henüz hedef istenmedi veya eski rota temizlendi.
   idle,
 
+  /// Hedefe varıldı.
+  arrived,
+
   /// Hedef çözümleniyor / rota hesaplanıyor.
   processing,
 
@@ -88,6 +91,8 @@ abstract class RouteMessages {
   static String alreadyThere(String name) => 'Zaten hedeftesiniz: $name.';
 }
 
+typedef _RouteOutcome = (RouteStatus, List<String>, NavigationNode?);
+
 class HomeController extends GetxController {
   final SttService _stt = Get.find<SttService>();
   final TtsService _tts = Get.find<TtsService>();
@@ -111,6 +116,9 @@ class HomeController extends GetxController {
   // seslendirilen metindir; ilk satır durum/özet satırıdır.
   final Rx<RouteStatus> routeStatus = RouteStatus.idle.obs;
   final RxList<String> routeLines = <String>[].obs;
+
+  // Rotası bulunmuş, henüz ulaşılmamış hedef. Varış kontrolü bununla yapılır.
+  final Rxn<NavigationNode> activeDestination = Rxn<NavigationNode>();
 
   Worker? _tagWorker;
   Worker? _speechWorker;
@@ -166,6 +174,8 @@ class HomeController extends GetxController {
                     '(node_id: ${node.id})',
         );
       }
+
+      if (node != null) await _onLocationVerified(node);
     } catch (_) {
       if (uid != _nfc.lastTagId.value) return;
       locationStatus.value = LocationStatus.error;
@@ -179,11 +189,6 @@ class HomeController extends GetxController {
     requestRouteTo(result.text);
   }
 
-  /// Doğrulanmış NFC başlangıcından [destinationText] adlı düğüme rota
-  /// hesaplar, tarifi [routeLines]'a yazar ve bir kez seslendirir.
-  ///
-  /// Sesli hedefin tek giriş noktasıdır; ileride manuel hedef seçimi de
-  /// aynı fonksiyonu çağırmalıdır.
   Future<void> requestRouteTo(String destinationText) async {
     final request = ++_routeRequest;
     routeLines.clear();
@@ -197,43 +202,83 @@ class HomeController extends GetxController {
     }
 
     routeStatus.value = RouteStatus.processing;
-    final (status, lines) = await _computeRoute(startId, destinationText);
-    await _publish(request, status, lines);
+    final outcome = await _computeRoute(
+      startId,
+      destinationText: destinationText,
+    );
+    await _publish(request, outcome.$1, outcome.$2, target: outcome.$3);
   }
 
-  Future<(RouteStatus, List<String>)> _computeRoute(
-    int startId,
-    String destinationText,
-  ) async {
+  /// Okunan etiket doğrulanınca: hedefse varış, değilse hedefe yeni
+  /// konumdan yeniden rota.
+  Future<void> _onLocationVerified(NavigationNode node) async {
+    final target = activeDestination.value;
+    if (target == null) return;
+
+    if (node.id == target.id) {
+      final request = ++_routeRequest; // eski hesaplamaları geçersiz kılar
+      await _publish(request, RouteStatus.arrived, [
+        buildArrivalMessage(target),
+      ]);
+      return;
+    }
+
+    final startId = node.id;
+    if (startId == null) return;
+    await _rerouteTo(target, startId);
+  }
+
+  Future<void> _rerouteTo(NavigationNode target, int startId) async {
+    final request = ++_routeRequest;
+    routeStatus.value = RouteStatus.processing;
+    final outcome = await _computeRoute(startId, knownDestination: target);
+    await _publish(request, outcome.$1, outcome.$2, target: outcome.$3);
+  }
+
+  /// [knownDestination] verilirse metin eşleştirmesi atlanır (yeniden rota).
+  Future<_RouteOutcome> _computeRoute(
+    int startId, {
+    String? destinationText,
+    NavigationNode? knownDestination,
+  }) async {
     try {
       final repo = _repository();
       final nodes = await repo.findAll();
 
       final NavigationNode destination;
-      switch (matchDestination(destinationText, nodes)) {
-        case DestinationEmpty():
-          return (
-            RouteStatus.emptyDestination,
-            [RouteMessages.emptyDestination],
-          );
-        case DestinationNotFound():
-          return (
-            RouteStatus.notFound,
-            [RouteMessages.notFound(destinationText)],
-          );
-        case DestinationAmbiguous(:final candidates):
-          return (
-            RouteStatus.ambiguous,
-            [RouteMessages.ambiguous(destinationText, candidates.length)],
-          );
-        case DestinationFound(:final node):
-          destination = node;
+      if (knownDestination != null) {
+        destination = knownDestination;
+      } else {
+        final spoken = destinationText ?? '';
+        switch (matchDestination(spoken, nodes)) {
+          case DestinationEmpty():
+            return (
+              RouteStatus.emptyDestination,
+              [RouteMessages.emptyDestination],
+              null,
+            );
+          case DestinationNotFound():
+            return (
+              RouteStatus.notFound,
+              [RouteMessages.notFound(spoken)],
+              null,
+            );
+          case DestinationAmbiguous(:final candidates):
+            return (
+              RouteStatus.ambiguous,
+              [RouteMessages.ambiguous(spoken, candidates.length)],
+              null,
+            );
+          case DestinationFound(:final node):
+            destination = node;
+        }
       }
 
       if (destination.id == startId) {
         return (
           RouteStatus.alreadyThere,
           [RouteMessages.alreadyThere(destination.name)],
+          null,
         );
       }
 
@@ -244,7 +289,7 @@ class HomeController extends GetxController {
       );
       final route = planner.findRoute(startId, destination.id!);
       if (route == null || route.isEmpty) {
-        return (RouteStatus.noRoute, [RouteMessages.noRoute]);
+        return (RouteStatus.noRoute, [RouteMessages.noRoute], null);
       }
       return (
         RouteStatus.found,
@@ -253,25 +298,29 @@ class HomeController extends GetxController {
           nodesById: {for (final n in nodes) n.id!: n},
           destination: destination,
         ),
+        destination,
       );
     } on DatabaseException {
-      return (RouteStatus.databaseError, [RouteMessages.databaseError]);
+      return (RouteStatus.databaseError, [RouteMessages.databaseError], null);
     } catch (_) {
       // Eksik servis kaydı, tutarsız graf verisi (ArgumentError) vb.
-      return (RouteStatus.error, [RouteMessages.error]);
+      return (RouteStatus.error, [RouteMessages.error], null);
     }
   }
 
   /// Sonucu yalnızca hâlâ en güncel istekse yazar; önce STT'yi kapatır,
-  /// sonra metnin tamamını bir kez seslendirir.
+  /// sonra metnin tamamını bir kez seslendirir. [target] yalnızca rota
+  /// bulunduysa verilir; aksi hâlde aktif hedef temizlenir (varış dahil).
   Future<void> _publish(
     int request,
     RouteStatus status,
-    List<String> lines,
-  ) async {
+    List<String> lines, {
+    NavigationNode? target,
+  }) async {
     if (request != _routeRequest) return;
     routeStatus.value = status;
     routeLines.assignAll(lines);
+    activeDestination.value = target;
 
     try {
       await _stt.stopListening();

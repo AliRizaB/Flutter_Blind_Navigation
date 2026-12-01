@@ -303,6 +303,7 @@ class _RouteCard extends GetView<HomeController> {
           AppColors.textSecondary,
         ),
         RouteStatus.found => (Icons.directions_walk, AppColors.success),
+        RouteStatus.arrived => (Icons.check_circle, AppColors.success),
         RouteStatus.alreadyThere => (Icons.flag_outlined, AppColors.success),
         RouteStatus.needsLocation => (Icons.nfc, AppColors.warning),
         RouteStatus.emptyDestination ||

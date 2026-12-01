@@ -54,3 +54,12 @@ String _movement(TurnDirection direction, String meters) {
     TurnDirection.downElevator => '${direction.ttsPhrase} ($meters metre).',
   };
 }
+
+/// Hedefin NFC etiketi okununca ekranda gösterilecek ve seslendirilecek mesaj.
+String buildArrivalMessage(NavigationNode destination) {
+  final base = 'Hedefe ulaştınız: ${destination.name}.';
+  final note = destination.arrivalNote?.trim() ?? '';
+  if (note.isEmpty) return base;
+  final sentence = RegExp(r'[.!?]$').hasMatch(note) ? note : '$note.';
+  return '$base $sentence';
+}

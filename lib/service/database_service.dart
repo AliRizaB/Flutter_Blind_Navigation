@@ -8,6 +8,7 @@ abstract class DBConstants {
   static const String nodeId = 'node_id';
   static const String nodeName = 'node_name';
   static const String nodeNfcId = 'node_nfc_id';
+  static const String nodeArrivalNote = 'arrival_note';
 
   // NodeConnections table
   static const String connectionTable = 'node_connections';
@@ -48,7 +49,8 @@ class DatabaseService extends GetxService {
     await db.execute('''CREATE TABLE ${DBConstants.nodeTable} (
         ${DBConstants.nodeId} INTEGER PRIMARY KEY AUTOINCREMENT,
         ${DBConstants.nodeName} TEXT NOT NULL,
-        ${DBConstants.nodeNfcId} TEXT UNIQUE NOT NULL
+        ${DBConstants.nodeNfcId} TEXT UNIQUE NOT NULL,
+        ${DBConstants.nodeArrivalNote} TEXT
       )''');
 
     await db.execute('''
@@ -69,15 +71,14 @@ class DatabaseService extends GetxService {
       )
 ''');
     // For faster look-ups Index tables are created
-    db.execute(
+    await db.execute(
       'CREATE INDEX idx_nodes_nfc ON ${DBConstants.nodeTable} (${DBConstants.nodeNfcId})',
     );
 
-    db.execute(
+    await db.execute(
       'CREATE INDEX idx_conn_start ON ${DBConstants.connectionTable} (${DBConstants.startNodeId})',
     );
   }
-
 
   // TODO: QUERYYING Add Here or Make a special Repository
 }
