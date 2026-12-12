@@ -56,9 +56,10 @@ void main() {
         _values(aUid: '  04:a1:2B  ', distance: '7,5', direction: 'up_stairs'),
       )!;
 
-      expect(seed.aUid, '04:a1:2B');
-      expect(seed.distanceMeters, 7.5);
-      expect(seed.direction, TurnDirection.upStairs);
+      expect(seed.nodes.first.nfcUid, '04:a1:2B');
+      expect(seed.nodes.first.hasDetails, isFalse);
+      expect(seed.connections.single.distanceMeters, 7.5);
+      expect(seed.connections.single.direction, TurnDirection.upStairs);
     });
 
     test('boş UID anlaşılır hata verir', () {

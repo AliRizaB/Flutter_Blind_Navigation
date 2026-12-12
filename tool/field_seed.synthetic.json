@@ -1,0 +1,29 @@
+{
+  "description": "TAMAMEN SENTETİK örnek: adlar, NFC UID'leri ve mesafeler gerçek değildir; yalnızca yükleyiciyi denemek içindir. A → B → C, zemin kat.",
+  "nodes": [
+    {
+      "key": "A",
+      "name": "Sentetik Nokta A",
+      "nfc_uid": "SENTETIK-UID-A",
+      "floor": 0
+    },
+    {
+      "key": "B",
+      "name": "Sentetik Nokta B",
+      "nfc_uid": "SENTETIK-UID-B",
+      "floor": 0,
+      "door_number": "S-002"
+    },
+    {
+      "key": "C",
+      "name": "Sentetik Nokta C",
+      "nfc_uid": "SENTETIK-UID-C",
+      "floor": 0,
+      "arrival_note": "Sentetik varış notu"
+    }
+  ],
+  "connections": [
+    { "from": "A", "to": "B", "distance_meters": 1, "direction": "forward" },
+    { "from": "B", "to": "C", "distance_meters": 2, "direction": "left" }
+  ]
+}

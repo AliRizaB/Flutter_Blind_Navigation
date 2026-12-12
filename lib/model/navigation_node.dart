@@ -7,11 +7,19 @@ class NavigationNode {
 
   final String? arrivalNote;
 
+  /// Kat numarası; zemin kat 0. Eski kayıtlarda bilinmiyorsa `null`.
+  final int? floor;
+
+  /// Kapı numarası; baştaki sıfırlar ve harfler korunsun diye metindir.
+  final String? doorNumber;
+
   NavigationNode({
     required this.id,
     required this.name,
     required this.nfcId,
     this.arrivalNote,
+    this.floor,
+    this.doorNumber,
   });
 
   factory NavigationNode.fromMap(Map<String, dynamic> map) {
@@ -19,7 +27,9 @@ class NavigationNode {
       id: map[DBConstants.nodeId] as int?,
       name: map[DBConstants.nodeName] as String,
       nfcId: map[DBConstants.nodeNfcId] as String,
-      arrivalNote: map[DBConstants.nodeArrivalNote] as String?
+      arrivalNote: map[DBConstants.nodeArrivalNote] as String?,
+      floor: map[DBConstants.nodeFloor] as int?,
+      doorNumber: map[DBConstants.nodeDoorNumber] as String?,
     );
   }
 
@@ -29,6 +39,8 @@ class NavigationNode {
       DBConstants.nodeName: name,
       DBConstants.nodeNfcId: nfcId,
       DBConstants.nodeArrivalNote: arrivalNote,
+      DBConstants.nodeFloor: floor,
+      DBConstants.nodeDoorNumber: doorNumber,
     };
   }
 }
