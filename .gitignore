@@ -46,3 +46,6 @@ app.*.map.json
 
 # Saha denemesi verisi (gerçek etiket UID'leri); örnek: tool/field_seed.example.json
 /tool/field_seed.json
+
+# Gradle raporları (derleme çıktısı)
+/android/build/

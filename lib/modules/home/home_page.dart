@@ -1,15 +1,33 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:get/get.dart';
 
 import 'package:flutter_blind_navigation/modules/home/home_controller.dart';
 import 'package:flutter_blind_navigation/modules/test_page/basic_test_page.dart';
+import 'package:flutter_blind_navigation/routing/destination_matcher.dart';
+import 'package:flutter_blind_navigation/service/nfc_service.dart';
 import 'package:flutter_blind_navigation/theme/app_theme.dart';
 
 /// Dijital Kampüs Asistanı ana ekranı (gereksinim belgesi, sayfa 12).
 ///
 /// Odak sırası yukarıdan aşağıya: başlık → Manuel Konum Seç → mikrofon →
-/// duyulan metin → rota (varsa) → NFC durumu → NFC düğmesi.
+/// duyulan metin → NFC durumu → NFC düğmesi → rota (varsa).
+///
+/// TalkBack okuma sırası ise kullanım sıklığına göredir: mikrofon → rota →
+/// NFC → başlık → Manuel Konum Seç. Uygulama açılınca TalkBack odağı
+/// mikrofondadır; çift dokunmak dinlemeyi başlatır.
+///
+/// TalkBack kapalıyken ekranın boş bir yerine çift dokunmak da dinlemeyi
+/// başlatır (düğmeyi aramadan).
+///
+/// Değişen metinler "canlı bölge" (liveRegion) değildir: uygulama zaten
+/// kendi sesiyle okur; TalkBack ayrıca okursa iki ses çakışır ve mikrofon
+/// TalkBack'i duyar.
+///
+/// Düğmelerin yeri sabittir: boyu değişebilen rota kartı en alttadır ve
+/// duyulan metin sabit yükseklikte bir alanda gösterilir; böylece STT
+/// hatası veya yeni rota mikrofon/NFC düğmesini kaydırmaz.
 class HomePage extends GetView<HomeController> {
   const HomePage({super.key});
 
@@ -20,24 +38,47 @@ class HomePage extends GetView<HomeController> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-              children: const [
-                _Header(),
-                SizedBox(height: 20),
-                _ManualLocationCard(),
-                SizedBox(height: 32),
-                _MicSection(),
-                SizedBox(height: 32),
-                _RouteCard(),
-                _NfcCard(),
-              ],
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              excludeFromSemantics: true,
+              onDoubleTap: () {
+                if (controller.sttAvailable.value) controller.toggleListening();
+              },
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                children: const [
+                  _Ordered(3, _Header()),
+                  SizedBox(height: 20),
+                  _Ordered(4, _ManualLocationCard()),
+                  SizedBox(height: 32),
+                  _Ordered(0, _MicSection()),
+                  SizedBox(height: 32),
+                  _Ordered(2, _NfcCard()),
+                  _Ordered(1, _RouteCard()),
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// TalkBack okuma sırasını ekrandaki yerden bağımsız belirler.
+class _Ordered extends StatelessWidget {
+  final double order;
+  final Widget child;
+
+  const _Ordered(this.order, this.child);
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    sortKey: OrdinalSortKey(order),
+    container: true,
+    explicitChildNodes: true,
+    child: child,
+  );
 }
 
 class _Header extends StatelessWidget {
@@ -177,18 +218,33 @@ class _MicSection extends GetView<HomeController> {
       final listening = controller.isListening.value;
       final heard = controller.recognizedText.value;
 
-      final String label;
-      final String hint;
-      if (!available) {
-        label = 'Ses tanıma kullanılamıyor';
-        hint = 'Mikrofon izni veya Türkçe konuşma tanıma gerekli.';
-      } else if (listening) {
-        label = 'Dinlemeyi durdur';
-        hint = 'Dinleniyor. Durdurmak için dokunun.';
-      } else {
-        label = 'Hedefi söyle';
-        hint = 'Dokunun ve gitmek istediğiniz yeri söyleyin.';
-      }
+      // Görünen etiket dinlerken değişir; TalkBack etiketi ise sabittir:
+      // odaktaki düğmenin etiketi değişince TalkBack onu yeniden okur ve
+      // mikrofon bu sesi hedef sanır.
+      final label = !available
+          ? 'Ses tanıma kullanılamıyor'
+          : listening
+          ? 'Dinlemeyi durdur'
+          : 'Hedefi söyle';
+      final semanticLabel = available ? 'Hedefi söyle' : label;
+      final hint = available
+          ? 'Dokunun. "Dinliyorum" sesinden sonra gitmek istediğiniz yeri '
+                'söyleyin. Dinlerken dokunmak durdurur.'
+          : 'Mikrofon izni veya Türkçe konuşma tanıma gerekli.';
+
+      final message = !available
+          ? 'Mikrofon izni veya Türkçe konuşma tanıma gerekli.'
+          : listening
+          ? (heard.isEmpty ? 'Dinleniyor…' : 'Duyulan: $heard')
+          : (heard.isEmpty
+                ? 'Dokunun ve gitmek istediğiniz yeri söyleyin.'
+                : 'Duyulan: $heard');
+      final messageStyle = text.bodyLarge!.copyWith(
+        color: AppColors.textSecondary,
+      );
+      final lineHeight =
+          MediaQuery.textScalerOf(context).scale(messageStyle.fontSize ?? 16) *
+          (messageStyle.height ?? 1.5);
 
       return Column(
         children: [
@@ -197,7 +253,7 @@ class _MicSection extends GetView<HomeController> {
             button: true,
             enabled: available,
             focusable: available,
-            label: label,
+            label: semanticLabel,
             hint: hint,
             excludeSemantics: true,
             onTap: available ? controller.toggleListening : null,
@@ -259,17 +315,19 @@ class _MicSection extends GetView<HomeController> {
           const SizedBox(height: 8),
           Semantics(
             container: true,
-            liveRegion: true,
-            child: Text(
-              !available
-                  ? 'Mikrofon izni veya Türkçe konuşma tanıma gerekli.'
-                  : listening
-                  ? (heard.isEmpty ? 'Dinleniyor…' : 'Duyulan: $heard')
-                  : (heard.isEmpty
-                        ? 'Dokunun ve gitmek istediğiniz yeri söyleyin.'
-                        : 'Duyulan: $heard'),
-              textAlign: TextAlign.center,
-              style: text.bodyLarge?.copyWith(color: AppColors.textSecondary),
+            label: message,
+            excludeSemantics: true,
+            // Metin uzasa/kısalsa da yükseklik değişmez (2 satır); taşan
+            // kısım "…" ile kesilir, TalkBack yine tamamını okur.
+            child: SizedBox(
+              height: lineHeight * 2,
+              child: Text(
+                message,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: messageStyle,
+              ),
             ),
           ),
         ],
@@ -302,8 +360,11 @@ class _RouteCard extends GetView<HomeController> {
           Icons.hourglass_top,
           AppColors.textSecondary,
         ),
+        RouteStatus.confirming => (Icons.help_outline, AppColors.warning),
+        RouteStatus.cancelled => (Icons.info_outline, AppColors.textSecondary),
         RouteStatus.found => (Icons.directions_walk, AppColors.success),
-        RouteStatus.alreadyThere => (Icons.flag_outlined, AppColors.success),
+        RouteStatus.alreadyThere ||
+        RouteStatus.arrived => (Icons.flag_outlined, AppColors.success),
         RouteStatus.needsLocation => (Icons.nfc, AppColors.warning),
         RouteStatus.emptyDestination ||
         RouteStatus.notFound ||
@@ -314,7 +375,7 @@ class _RouteCard extends GetView<HomeController> {
       };
 
       return Padding(
-        padding: const EdgeInsets.only(bottom: 32),
+        padding: const EdgeInsets.only(top: 32),
         child: Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -368,11 +429,14 @@ class _NfcCard extends GetView<HomeController> {
           final status = controller.locationStatus.value;
           final node = controller.currentNode.value;
 
+          final nfcState = controller.nfcState.value;
           final scan = !available
-              ? const _Status(
+              ? _Status(
                   Icons.portable_wifi_off,
                   AppColors.error,
-                  'NFC kapalı veya desteklenmiyor',
+                  nfcState == NfcState.unsupported
+                      ? 'Bu telefonda NFC yok'
+                      : "NFC kapalı: Ayarlar'dan açın",
                 )
               : scanning
               ? const _Status(
@@ -412,7 +476,7 @@ class _NfcCard extends GetView<HomeController> {
             LocationStatus.verified => _Status(
               Icons.check_circle_outline,
               AppColors.success,
-              'Konum doğrulandı: ${node?.name ?? ''}',
+              'Konum doğrulandı: ${spokenPlaceName(node?.name ?? '')}',
             ),
             LocationStatus.unknownTag => const _Status(
               Icons.error_outline,
@@ -480,7 +544,8 @@ class _Status {
   const _Status(this.icon, this.color, this.text);
 }
 
-/// Simge + metin; durum yalnızca renkle verilmez. Değişince TalkBack okur.
+/// Simge + metin; durum yalnızca renkle verilmez. Canlı bölge değildir:
+/// değişiklikleri uygulama kendi sesiyle söyler.
 class _StatusRow extends StatelessWidget {
   final _Status status;
 
@@ -490,7 +555,6 @@ class _StatusRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       container: true,
-      liveRegion: true,
       label: status.text,
       excludeSemantics: true,
       child: Row(

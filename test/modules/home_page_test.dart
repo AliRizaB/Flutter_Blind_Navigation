@@ -9,21 +9,28 @@ import 'package:flutter_blind_navigation/service/stt_service.dart';
 import 'package:flutter_blind_navigation/service/tts_service.dart';
 import 'package:flutter_blind_navigation/theme/app_theme.dart';
 
+import '../support/fakes.dart';
+
 /// Servisler init() çağrılmadan kaydedilir: donanıma/platforma dokunulmaz,
 /// yalnızca Rx durum alanları kullanılır.
 Future<void> pumpHome(
   WidgetTester tester, {
   bool sttAvailable = true,
   bool nfcAvailable = true,
+  NfcState? nfcState,
   double textScale = 1.0,
 }) async {
   tester.view.physicalSize = const Size(1080, 2220); // 360x740 dp
   tester.view.devicePixelRatio = 3.0;
   addTearDown(tester.view.reset);
 
-  Get.put(TtsService());
-  Get.put(SttService()..isAvaliable.value = sttAvailable);
-  Get.put(NfcService()..isAvaliable.value = nfcAvailable);
+  Get.put<TtsService>(FakeTts([]));
+  Get.put<SttService>(FakeStt([])..isAvaliable.value = sttAvailable);
+  Get.put<NfcService>(
+    FakeNfc(
+      state: nfcState ?? (nfcAvailable ? NfcState.enabled : NfcState.disabled),
+    ),
+  );
   Get.put(HomeController());
 
   await tester.pumpWidget(
@@ -54,16 +61,20 @@ void main() {
     expect(find.text('Henüz kullanılamıyor'), findsOneWidget);
     expect(find.text('Hedefi söyle'), findsOneWidget);
     expect(find.textContaining('Basılı'), findsNothing);
-    expect(find.text('NFC taraması kapalı'), findsOneWidget);
+    // Tarama uygulama açılınca kendiliğinden başlar.
+    expect(find.text('NFC taraması açık: etiket bekleniyor'), findsOneWidget);
     expect(find.text('Henüz etiket okunmadı'), findsOneWidget);
     expect(find.text('Konum doğrulanmadı'), findsOneWidget);
-    expect(find.text('NFC taramasını başlat'), findsOneWidget);
+    expect(find.text('NFC taramasını durdur'), findsOneWidget);
+    expect((Get.find<NfcService>() as FakeNfc).startCalls, 1);
 
     expect(
       tester.getSemantics(find.bySemanticsLabel('Hedefi söyle')),
       matchesSemantics(
         label: 'Hedefi söyle',
-        hint: 'Dokunun ve gitmek istediğiniz yeri söyleyin.',
+        hint:
+            'Dokunun. "Dinliyorum" sesinden sonra gitmek istediğiniz yeri '
+            'söyleyin. Dinlerken dokunmak durdurur.',
         isButton: true,
         hasEnabledState: true,
         isEnabled: true,
@@ -112,7 +123,7 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('NFC kapalı veya desteklenmiyor'), findsOneWidget);
+    expect(find.text("NFC kapalı: Ayarlar'dan açın"), findsOneWidget);
     final nfcButton = tester.widget<ButtonStyleButton>(
       find.ancestor(
         of: find.text('NFC taramasını başlat'),
@@ -122,17 +133,85 @@ void main() {
     expect(nfcButton.onPressed, isNull);
   });
 
-  testWidgets('2x yazı boyutunda taşma olmadan kaydırılabilir', (
-    tester,
-  ) async {
+  testWidgets('2x yazı boyutunda taşma olmadan kaydırılabilir', (tester) async {
     await pumpHome(tester, textScale: 2.0);
 
     expect(tester.takeException(), isNull);
     await tester.scrollUntilVisible(
-      find.text('NFC taramasını başlat'),
+      find.text('NFC taramasını durdur'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'uzun/hatalı STT metni ve rota kartı mikrofon ile NFC düğmesini kaydırmaz',
+    (tester) async {
+      await pumpHome(tester);
+      final controller = Get.find<HomeController>();
+      Offset mic() => tester.getTopLeft(find.text('Hedefi söyle'));
+      Offset nfc() => tester.getTopLeft(find.text('NFC taramasını durdur'));
+      final micBefore = mic();
+      final nfcBefore = nfc();
+
+      // Kısa metin → çok uzun metin → rota/hata kartı.
+      Get.find<SttService>().recognizedText.value = 'kü';
+      await tester.pump();
+      expect(mic(), micBefore);
+      expect(nfc(), nfcBefore);
+
+      Get.find<SttService>().recognizedText.value =
+          'çok uzun bir tanıma sonucu ' * 10;
+      await tester.pump();
+      expect(nfc(), nfcBefore);
+
+      controller.routeStatus.value = RouteStatus.notFound;
+      controller.routeLines.assignAll([
+        '"çok uzun" adında kayıtlı bir hedef bulunamadı.',
+      ]);
+      await tester.pump();
+      expect(mic(), micBefore);
+      expect(nfc(), nfcBefore);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('telefonda NFC yoksa bu açıkça yazılır', (tester) async {
+    await pumpHome(tester, nfcState: NfcState.unsupported);
+    await tester.scrollUntilVisible(
+      find.text('Bu telefonda NFC yok'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Bu telefonda NFC yok'), findsOneWidget);
+  });
+
+  testWidgets('TalkBack etiketi dinlerken değişmez (yeniden okunmasın)', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pumpHome(tester);
+    Get.find<SttService>().isListening.value = true;
+    await tester.pump();
+
+    expect(find.text('Dinlemeyi durdur'), findsOneWidget); // görünen
+    expect(find.bySemanticsLabel('Hedefi söyle'), findsOneWidget); // okunan
+    semantics.dispose();
+  });
+
+  testWidgets('ekranın boş yerine çift dokunmak dinlemeyi başlatır', (
+    tester,
+  ) async {
+    await pumpHome(tester);
+    final stt = Get.find<SttService>();
+    final title = find.text('İç Mekân Navigasyonu');
+
+    await tester.tap(title);
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tap(title);
+    await tester.pumpAndSettle();
+
+    expect(stt.isListening.value, isTrue);
   });
 }

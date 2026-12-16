@@ -12,7 +12,7 @@ Indoor navigation app for blind/visually impaired users (TÜBİTAK project). NFC
 flutter pub get          # install dependencies
 flutter run              # run on a connected device (NFC/STT/TTS need a real Android phone, not an emulator)
 flutter analyze          # lint (flutter_lints via analysis_options.yaml)
-flutter test             # run tests (there is no test/ directory yet)
+flutter test             # run tests (fakes for TTS/STT/NFC/SQLite live in test/support/)
 flutter test test/foo_test.dart --plain-name "name"   # run a single test
 ```
 
@@ -21,17 +21,22 @@ flutter test test/foo_test.dart --plain-name "name"   # run a single test
 **GetX** handles state, dependency injection, and (later) routing. The layout is:
 
 - `lib/service/`: `GetxService` singletons that wrap hardware or storage: `TtsService` (flutter_tts, tr-TR), `SttService` (speech_to_text, picks a `tr*` locale), `NfcService` (nfc_manager), `DatabaseService` (sqflite). Each one has an async `init()` that returns `this`. `main.dart` registers them in order with `await Get.putAsync(() => X().init())` before `runApp`. To add a service, follow the same pattern.
-- `lib/modules/<feature>/`: one feature per folder. Each holds a `GetxController` (gets services with `Get.find<T>()`) and a `GetView<Controller>` page. Controllers re-expose service `Rx` fields through getters, and pages read them with `Obx`. Controllers are registered in `main.dart` with `Get.lazyPut`. Right now the only module is `test_page`, a harness for testing TTS/STT/NFC by hand.
+- `lib/modules/<feature>/`: one feature per folder. Each holds a `GetxController` (gets services with `Get.find<T>()`) and a `GetView<Controller>` page. Controllers re-expose service `Rx` fields through getters, and pages read them with `Obx`. Controllers are registered in `main.dart` with `Get.lazyPut`. `home` is the real user flow (`HomeController` owns NFC → location → voice → route → speech); `test_page` is a debug-only harness for testing TTS/STT/NFC by hand.
+- `lib/routing/`: pure Dart, no Flutter: `destination_matcher.dart` (spoken text → place), `voice_commands.dart` (commands, yes/no), `route_planner.dart` (Dijkstra via `more`), `route_instructions.dart` (Turkish sentences).
+- `lib/repository/`: sqflite queries (`NodeRepository`, `SettingsRepository`).
+- `lib/debug/field_seed.dart`: debug-only loader for `--dart-define-from-file=tool/field_seed.json` (format documented in `docs/PROJECT_OVERVIEW.md`).
+
+See `docs/PROJECT_OVERVIEW.md` for the user flow, voice commands and design decisions (e.g. why route text is not a TalkBack live region).
 - `lib/model/`: plain data classes with `fromMap`/`toMap` for sqflite.
 
 ### Navigation graph data model
 
-- `nodes` table → `NavigationNode` (`node_id`, `node_name`, unique `node_nfc_id`).
-- `node_connections` table → `NodeConnections`: a **directed** edge (`start_node_id` → `destination_node_id`) with `distance_meters` (> 0) and a `direction`.
+- `nodes` table → `NavigationNode` (`node_id`, `node_name`, unique `node_nfc_id`, optional `node_note` warning).
+- `node_connections` table → `NodeConnections`: a **directed** edge (`start_node_id` → `destination_node_id`) with `distance_meters` (> 0), a `direction`, optional `door_side` (`left`/`right`/`front`, door side when arriving via this edge) and optional `connection_note`.
+- `settings` table: key/value user settings (speech rate, step length). The schema is at version 3; each version has an `onUpgrade` step.
 - `TurnDirection` enum ([lib/model/node_connections.dart](lib/model/node_connections.dart)) holds each direction's DB string, its Turkish TTS phrase, and a short label. The DB has a `CHECK` constraint that lists the allowed `direction` strings. **If you add or rename a `TurnDirection`, also update the CHECK in `DatabaseService._onCreate`, bump the DB `version`, and add an `onUpgrade` migration.**
 - All table and column names live in `DBConstants` ([lib/service/database_service.dart](lib/service/database_service.dart)). Always use those constants and never hard-coded strings. Foreign keys are turned on in `onConfigure`, and deleting a node cascades to its edges.
-- The query/repository layer has not been written yet (see the TODO in `DatabaseService`).
-- The `more` package is a dependency so its graph and `shortestPath` (Dijkstra) can do route computation. This is not wired up yet.
+- Place-name matching is done in Dart, not SQL: SQLite's `LOWER()` does not handle Turkish İ/ı.
 
 ### Platform notes
 

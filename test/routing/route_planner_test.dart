@@ -37,10 +37,10 @@ void main() {
     expect(route, isNotNull);
     expect(route!.connections, [ab, bc]);
     expect(route.totalDistanceMeters, 7);
-    expect(
-      route.connections.map((e) => e.direction),
-      [TurnDirection.forward, TurnDirection.left],
-    );
+    expect(route.connections.map((e) => e.direction), [
+      TurnDirection.forward,
+      TurnDirection.left,
+    ]);
   });
 
   test('C→A ters bağlantı olmadığı için rota yok', () {

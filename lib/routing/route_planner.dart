@@ -39,7 +39,8 @@ class RoutePlanner {
     required Iterable<NodeConnections> connections,
   }) {
     final ids = nodeIds.toSet();
-    final graph = Graph<int, NodeConnections>(isDirected: true)..addVertices(ids);
+    final graph = Graph<int, NodeConnections>(isDirected: true)
+      ..addVertices(ids);
 
     for (final c in connections) {
       if (!ids.contains(c.startNodeId) || !ids.contains(c.destinationNodeId)) {

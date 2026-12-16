@@ -1,8 +1,4 @@
 {
-  "FIELD_SEED_A_NAME": "101",
-  "FIELD_SEED_A_UID": "04:95:C2:51:CC:2A:81",
-  "FIELD_SEED_B_NAME": "102",
-  "FIELD_SEED_B_UID": "04:AB:EC:50:CC:2A:81",
-  "FIELD_SEED_DISTANCE_METERS": "5",
-  "FIELD_SEED_DIRECTION": "forward"
+  "FIELD_SEED_NODES": "<UID = Ad [# uyarı] | ...  ör. 04:A1:2B:9C:11:00:80 = Toplantı Odası 1 # Dikkat: kapı ağır>",
+  "FIELD_SEED_EDGES": "<başlangıç>hedef metre yön [door:taraf] [# uyarı] | ...  ör. 1>2 5 forward door:right # Dikkat: eşik var | 2>1 5 backward. Yönler: forward, left, right, backward, up_stairs, down_stairs, up_elevator, down_elevator. Kapı: left, right, front>"
 }

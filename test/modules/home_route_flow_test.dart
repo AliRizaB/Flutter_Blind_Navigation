@@ -15,11 +15,23 @@ import 'package:flutter_blind_navigation/theme/app_theme.dart';
 import '../support/fakes.dart';
 import '../support/route_fixture.dart';
 
+// Varsayılan adım uzunluğu 0,65 m ile.
 const _kutuphaneLines = [
-  'Kütüphane için rota hazır. Toplam 12,5 metre, 2 adım.',
-  '1. 5 metre düz ilerleyin. Sonraki nokta: Koridor A.',
-  '2. Sağa dönün ve 7,5 metre ilerleyin. Varış noktası: Kütüphane.',
+  'Kütüphane için rota hazır. Toplam 12,5 metre (yaklaşık 19 adım).',
+  'İlk önce 5 metre (yaklaşık 8 adım) düz ilerleyin. '
+      'Sonraki nokta: Koridor A.',
+  'Son olarak sağa dönün ve 7,5 metre (yaklaşık 12 adım) ilerleyin. '
+      'Varış noktası: Kütüphane.',
+  RouteMessages.repeatHintMulti,
 ];
+
+/// Seste yalnızca özet + sıradaki adım (sonraki adım kartta söylenir).
+final _kutuphaneSpoken = [
+  _kutuphaneLines[0],
+  _kutuphaneLines[1],
+  RouteMessages.continueHint,
+  RouteMessages.repeatHintMulti,
+].join(' ');
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -38,7 +50,7 @@ void main() {
     tts = FakeTts(log);
     // NFC donanımı yerine, etiket okunduğunda NfcService'in yaptığı gibi
     // lastTagId doğrudan yazılır.
-    nfc = NfcService()..isAvaliable.value = true;
+    nfc = FakeNfc();
     Get.put<DatabaseService>(FakeDatabaseService(db));
     Get.put<TtsService>(tts);
     Get.put<SttService>(stt);
@@ -46,9 +58,13 @@ void main() {
     controller = Get.put(HomeController());
   }
 
+  /// Etiket okutur; okununca yapılan konum anonsunu kayıtlardan siler
+  /// (anonslar real_cards_flow_test.dart'ta ayrıca doğrulanır).
   Future<void> scanTag(String uid) async {
-    nfc.lastTagId.value = uid;
+    nfc.reportTag(uid);
     await settle();
+    tts.spoken.clear();
+    log.clear();
   }
 
   int connectionQueries() =>
@@ -69,7 +85,7 @@ void main() {
 
       expect(controller.routeStatus.value, RouteStatus.found);
       expect(controller.routeLines, _kutuphaneLines);
-      expect(tts.spoken, [_kutuphaneLines.join(' ')]);
+      expect(tts.spoken, [_kutuphaneSpoken]);
       expect(log, ['stt.stop', 'tts.speak']);
     });
 
@@ -82,7 +98,11 @@ void main() {
         expect(controller.routeStatus.value, RouteStatus.needsLocation);
         expect(controller.routeLines, [RouteMessages.needsLocation]);
         expect(tts.spoken, [RouteMessages.needsLocation]);
-        expect(db.queriedTables, isEmpty);
+        // Açılışta okunan ayarlar dışında veritabanına gidilmez.
+        expect(
+          db.queriedTables.where((t) => t != DBConstants.settingsTable),
+          isEmpty,
+        );
       },
     );
 
@@ -219,40 +239,44 @@ void main() {
 
       expect(controller.routeStatus.value, RouteStatus.found);
       expect(controller.routeLines, _kutuphaneLines);
-      expect(tts.spoken, [_kutuphaneLines.join(' ')]);
+      expect(tts.spoken, [_kutuphaneSpoken]);
     });
 
-    test(
-      'yeni NFC başlangıcı eski rotayı ve devam eden isteği temizler',
-      () async {
-        await scanTag(girisUid);
-        stt.say('Kütüphane');
-        await settle();
-        expect(controller.routeStatus.value, RouteStatus.found);
+    test('yolda okunan yeni NFC konumu rotayı yeniden hesaplar; devam eden '
+        'eski istek sonucunu yazmaz', () async {
+      await scanTag(girisUid);
+      stt.say('Kütüphane');
+      await settle();
+      expect(controller.routeStatus.value, RouteStatus.found);
 
-        await scanTag(koridorUid);
-        expect(controller.routeStatus.value, RouteStatus.idle);
-        expect(controller.routeLines, isEmpty);
-        expect(log.last, 'tts.stop');
+      await scanTag(koridorUid);
+      expect(controller.routeStatus.value, RouteStatus.found);
+      expect(
+        controller.routeLines.first,
+        'Konumunuz: Koridor A. Doğru yoldasınız.',
+      );
+      expect(
+        controller.routeLines[1],
+        'Kütüphane için rota hazır. Toplam 7,5 metre (yaklaşık 12 adım).',
+      );
 
-        // Hesaplama sürerken başlangıç değişirse sonuç yazılmaz.
-        final gate = Completer<void>();
-        db.beforeQuery = (_) {
-          db.beforeQuery = null;
-          return gate.future;
-        };
-        tts.spoken.clear();
-        stt.say('Kütüphane');
-        await settle();
-        await scanTag(kutuphaneUid);
-        gate.complete();
-        await settle();
+      // Hesaplama sürerken başlangıç değişirse sonuç yazılmaz.
+      final gate = Completer<void>();
+      db.beforeQuery = (_) {
+        db.beforeQuery = null;
+        return gate.future;
+      };
+      tts.spoken.clear();
+      stt.say('Kütüphane');
+      await settle();
+      await scanTag(kutuphaneUid);
+      gate.complete();
+      await settle();
 
-        expect(controller.currentNode.value?.name, 'Kütüphane');
-        expect(controller.routeStatus.value, RouteStatus.idle);
-        expect(tts.spoken, isEmpty);
-      },
-    );
+      expect(controller.currentNode.value?.name, 'Kütüphane');
+      expect(controller.routeStatus.value, RouteStatus.idle);
+      expect(tts.spoken, isEmpty);
+    });
 
     test('SQLite hatası rota yok mesajından ayrı bildirilir', () async {
       await scanTag(girisUid);
@@ -302,7 +326,7 @@ void main() {
       );
       expect(find.text('Rota'), findsNothing);
 
-      nfc.lastTagId.value = girisUid;
+      nfc.reportTag(girisUid);
       await tester.pumpAndSettle();
       stt.say('Kütüphane');
       await tester.pumpAndSettle();
@@ -316,11 +340,17 @@ void main() {
       for (final line in _kutuphaneLines) {
         expect(find.text(line), findsOneWidget);
       }
+      await tester.ensureVisible(find.text(_kutuphaneLines.first));
+      await tester.pumpAndSettle();
       expect(
         tester.getSemantics(find.bySemanticsLabel(_kutuphaneLines.first)),
-        matchesSemantics(label: _kutuphaneLines.first, isLiveRegion: true),
+        // Canlı bölge değil: uygulama kendi sesiyle okur, TalkBack ayrıca
+        // okursa sesler çakışır.
+        matchesSemantics(label: _kutuphaneLines.first),
       );
-      expect(tts.spoken, [_kutuphaneLines.join(' ')]);
+      expect(tts.spoken.last, _kutuphaneSpoken);
+      // Tekrar düğmesi yok; tekrar yalnızca sesli komutla ("Tekrar et").
+      expect(find.text('Yolu tekrar et'), findsNothing);
       semantics.dispose();
     });
   });
