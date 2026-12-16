@@ -69,6 +69,50 @@ Future<void> createV1Database(
   await db.close();
 }
 
+/// Şema sürüm 2 ile (commit 1de7c9b) oluşturulmuş bir kurulumu taklit
+/// eder. Tablo tanımları o sürümden birebir alınmıştır; o sürüm yabancı
+/// anahtarları `onConfigure`'da açıyordu.
+Future<void> createV2Database(
+  String path, {
+  Future<void> Function(Database db)? populate,
+}) async {
+  final db = await databaseFactoryFfi.openDatabase(
+    path,
+    options: OpenDatabaseOptions(
+      version: 2,
+      onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+      onCreate: (db, _) async {
+        await db.execute('''CREATE TABLE nodes (
+            node_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            node_name TEXT NOT NULL,
+            node_nfc_id TEXT UNIQUE NOT NULL,
+            arrival_note TEXT,
+            floor INTEGER,
+            door_number TEXT
+          )''');
+        await db.execute('''CREATE TABLE node_connections (
+            connection_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            start_node_id INTEGER NOT NULL,
+            destination_node_id INTEGER NOT NULL,
+            distance_meters REAL NOT NULL CHECK (distance_meters > 0),
+            direction TEXT NOT NULL CHECK (direction in (
+              'left', 'right', 'forward', 'backward',
+              'up_stairs', 'down_stairs', 'up_elevator', 'down_elevator'
+            )),
+            FOREIGN KEY(start_node_id) REFERENCES nodes (node_id) ON DELETE CASCADE,
+            FOREIGN KEY(destination_node_id) REFERENCES nodes (node_id) ON DELETE CASCADE
+          )''');
+        await db.execute('CREATE INDEX idx_nodes_nfc ON nodes (node_nfc_id)');
+        await db.execute(
+          'CREATE INDEX idx_conn_start ON node_connections (start_node_id)',
+        );
+      },
+    ),
+  );
+  if (populate != null) await populate(db);
+  await db.close();
+}
+
 Future<Set<String>> nodeColumns(Database db) async => {
   for (final row in await db.rawQuery('PRAGMA table_info(nodes)'))
     row['name'] as String,

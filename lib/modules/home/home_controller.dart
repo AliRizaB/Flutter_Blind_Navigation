@@ -6,6 +6,8 @@ import 'package:sqflite/sqflite.dart';
 import 'package:flutter_blind_navigation/model/navigation_node.dart';
 import 'package:flutter_blind_navigation/repository/node_repository.dart';
 import 'package:flutter_blind_navigation/routing/destination_matcher.dart';
+import 'package:flutter_blind_navigation/routing/floor_transition.dart';
+import 'package:flutter_blind_navigation/routing/guidance.dart';
 import 'package:flutter_blind_navigation/routing/route_instructions.dart';
 import 'package:flutter_blind_navigation/routing/route_planner.dart';
 import 'package:flutter_blind_navigation/service/database_service.dart';
@@ -43,8 +45,16 @@ enum RouteStatus {
   /// Hedef çözümleniyor / rota hesaplanıyor.
   processing,
 
-  /// Rota bulundu; tarif ekranda ve seslendirildi.
+  /// Rota bulundu; tarif ekranda ve seslendirildi. Hedef başka kattaysa
+  /// rota seçilen asansör/merdiven etiketine kadardır.
   found,
+
+  /// Hedef başka katta; asansör/merdiven seçimi bekleniyor.
+  chooseTransition,
+
+  /// Geçiş etiketi okundu; kat değiştirme talimatı verildi, diğer kattaki
+  /// bir etiket bekleniyor.
+  changeFloor,
 
   /// Başlangıç ile hedef aynı düğüm.
   alreadyThere,
@@ -89,9 +99,42 @@ abstract class RouteMessages {
       '"${spoken.trim()}" adıyla $count kayıtlı yer var. '
       'Hedef belirsiz olduğu için rota başlatılmadı.';
   static String alreadyThere(String name) => 'Zaten hedeftesiniz: $name.';
+  static String noTransition(NavigationNode destination) =>
+      '${destination.name} ${floorName(destination.floor!)}ta, ancak kat '
+      'değiştirmek için kullanılabilir asansör veya merdiven bulunamadı.';
+  static String unboundTransitions(
+    NavigationNode destination,
+    List<NavigationNode> unbound,
+  ) =>
+      '${destination.name} ${floorName(destination.floor!)}ta. Kat '
+      'değiştirmek için ${unbound.map((n) => n.name).join(' ve ')} '
+      'etiketi henüz eşleştirilmediği için rota başlatılamadı.';
 }
 
-typedef _RouteOutcome = (RouteStatus, List<String>, NavigationNode?);
+/// Bir rota hesaplamasının yayımlanacak sonucu.
+class _RouteOutcome {
+  final RouteStatus status;
+  final List<String> lines;
+
+  /// Takip edilmeye devam edecek hedef (rota, seçim veya kat değişimi).
+  final NavigationNode? target;
+  final List<TransitionOption> options;
+
+  /// Bu yolculuk için seçilen geçiş grubu.
+  final String? transitionGroup;
+
+  /// Kat değiştirme talimatının verildiği etiket noktası.
+  final int? floorChangeAt;
+
+  const _RouteOutcome(
+    this.status,
+    this.lines, {
+    this.target,
+    this.options = const [],
+    this.transitionGroup,
+    this.floorChangeAt,
+  });
+}
 
 class HomeController extends GetxController {
   final SttService _stt = Get.find<SttService>();
@@ -118,7 +161,18 @@ class HomeController extends GetxController {
   final RxList<String> routeLines = <String>[].obs;
 
   // Rotası bulunmuş, henüz ulaşılmamış hedef. Varış kontrolü bununla yapılır.
+  // Ara etiket okumalarında ve kat değişiminde korunur.
   final Rxn<NavigationNode> activeDestination = Rxn<NavigationNode>();
+
+  /// Hedef başka kattayken sunulan asansör/merdiven seçenekleri; boşsa
+  /// seçim beklenmiyor.
+  final RxList<TransitionOption> transitionOptions = <TransitionOption>[].obs;
+
+  /// Aktif hedef için seçilen geçiş grubu (ör. `SAG_ASANSOR`).
+  String? _transitionGroup;
+
+  /// Kat değiştirme talimatı en son hangi etiket noktasında verildi.
+  int? _floorChangeAt;
 
   Worker? _tagWorker;
   Worker? _speechWorker;
@@ -167,12 +221,17 @@ class HomeController extends GetxController {
           : LocationStatus.verified;
       if (kDebugMode) {
         // Saha kurulumu için: eşleştirmede aranan UID'nin birebir hâli.
-        debugPrint(
-          node == null
-              ? '[NFC] Kayıtlı olmayan etiket. Eşleştirme UID: $uid'
-              : '[NFC] Etiket UID: $uid → ${node.name} '
-                    '(node_id: ${node.id})',
-        );
+        if (node == null) {
+          debugPrint('[NFC] Kayıtlı olmayan etiket. Eşleştirme UID: $uid');
+          debugPrint(
+            '[NFC] Pilot konuma bağlamak için: '
+            'dart run tool/pilot_uid.dart bagla KONUM $uid',
+          );
+        } else {
+          debugPrint(
+            '[NFC] Etiket UID: $uid → ${node.name} (node_id: ${node.id})',
+          );
+        }
       }
 
       if (node != null) await _onLocationVerified(node);
@@ -190,56 +249,90 @@ class HomeController extends GetxController {
   }
 
   Future<void> requestRouteTo(String destinationText) async {
+    // Asansör/merdiven seçimi bekleniyorsa ve cümle bir seçimse.
+    final choice = matchTransitionChoice(destinationText, transitionOptions);
+    if (choice != null) {
+      await chooseTransition(choice);
+      return;
+    }
+
     final request = ++_routeRequest;
     routeLines.clear();
 
-    final startId = currentNode.value?.id;
-    if (locationStatus.value != LocationStatus.verified || startId == null) {
-      await _publish(request, RouteStatus.needsLocation, const [
-        RouteMessages.needsLocation,
-      ]);
+    final start = currentNode.value;
+    if (locationStatus.value != LocationStatus.verified || start == null) {
+      await _publish(
+        request,
+        const _RouteOutcome(RouteStatus.needsLocation, [
+          RouteMessages.needsLocation,
+        ]),
+      );
       return;
     }
 
     routeStatus.value = RouteStatus.processing;
     final outcome = await _computeRoute(
-      startId,
+      start,
       destinationText: destinationText,
     );
-    await _publish(request, outcome.$1, outcome.$2, target: outcome.$3);
+    await _publish(request, outcome);
   }
 
-  /// Okunan etiket doğrulanınca: hedefse varış, değilse hedefe yeni
-  /// konumdan yeniden rota.
+  /// Kat değişimi için asansör veya merdiveni seçer (düğme veya ses).
+  /// Rota, bu kattaki geçiş etiketine kadar hesaplanır; hedef korunur.
+  Future<void> chooseTransition(TransitionOption option) async {
+    final target = activeDestination.value;
+    if (target == null) return;
+    final request = ++_routeRequest;
+    final start = currentNode.value;
+    if (locationStatus.value != LocationStatus.verified || start == null) {
+      // Seçim, hedef ve seçenekler korunarak doğrulanmış konum bekler.
+      routeStatus.value = RouteStatus.needsLocation;
+      routeLines.assignAll(const [RouteMessages.needsLocation]);
+      unawaited(_speak(RouteMessages.needsLocation));
+      return;
+    }
+    routeStatus.value = RouteStatus.processing;
+    final outcome = await _computeRoute(
+      start,
+      knownDestination: target,
+      transitionGroup: option.group,
+    );
+    await _publish(request, outcome);
+  }
+
+  /// Okunan etiket doğrulanınca: hedefse varış, değilse hedef korunarak
+  /// yeni konumdan yeniden rota (kat değişimi sürüyorsa seçilen geçişle).
   Future<void> _onLocationVerified(NavigationNode node) async {
     final target = activeDestination.value;
     if (target == null) return;
+    final request = ++_routeRequest; // eski hesaplamaları geçersiz kılar
 
     if (node.id == target.id) {
-      final request = ++_routeRequest; // eski hesaplamaları geçersiz kılar
-      await _publish(request, RouteStatus.arrived, [
-        buildArrivalMessage(target),
-      ]);
+      await _publish(
+        request,
+        _RouteOutcome(RouteStatus.arrived, [buildArrivalMessage(target)]),
+      );
       return;
     }
 
-    final startId = node.id;
-    if (startId == null) return;
-    await _rerouteTo(target, startId);
-  }
-
-  Future<void> _rerouteTo(NavigationNode target, int startId) async {
-    final request = ++_routeRequest;
     routeStatus.value = RouteStatus.processing;
-    final outcome = await _computeRoute(startId, knownDestination: target);
-    await _publish(request, outcome.$1, outcome.$2, target: outcome.$3);
+    final outcome = await _computeRoute(
+      node,
+      knownDestination: target,
+      transitionGroup: _transitionGroup,
+    );
+    await _publish(request, outcome);
   }
 
   /// [knownDestination] verilirse metin eşleştirmesi atlanır (yeniden rota).
+  /// Hedef başka kattaysa [transitionGroup] seçilen asansör/merdivendir;
+  /// verilmediyse seçenekler sunulur.
   Future<_RouteOutcome> _computeRoute(
-    int startId, {
+    NavigationNode start, {
     String? destinationText,
     NavigationNode? knownDestination,
+    String? transitionGroup,
   }) async {
     try {
       final repo = _repository();
@@ -252,34 +345,26 @@ class HomeController extends GetxController {
         final spoken = destinationText ?? '';
         switch (matchDestination(spoken, nodes)) {
           case DestinationEmpty():
-            return (
-              RouteStatus.emptyDestination,
-              [RouteMessages.emptyDestination],
-              null,
-            );
+            return const _RouteOutcome(RouteStatus.emptyDestination, [
+              RouteMessages.emptyDestination,
+            ]);
           case DestinationNotFound():
-            return (
-              RouteStatus.notFound,
-              [RouteMessages.notFound(spoken)],
-              null,
-            );
+            return _RouteOutcome(RouteStatus.notFound, [
+              RouteMessages.notFound(spoken),
+            ]);
           case DestinationAmbiguous(:final candidates):
-            return (
-              RouteStatus.ambiguous,
-              [RouteMessages.ambiguous(spoken, candidates.length)],
-              null,
-            );
+            return _RouteOutcome(RouteStatus.ambiguous, [
+              RouteMessages.ambiguous(spoken, candidates.length),
+            ]);
           case DestinationFound(:final node):
             destination = node;
         }
       }
 
-      if (destination.id == startId) {
-        return (
-          RouteStatus.alreadyThere,
-          [RouteMessages.alreadyThere(destination.name)],
-          null,
-        );
+      if (destination.id == start.id) {
+        return _RouteOutcome(RouteStatus.alreadyThere, [
+          RouteMessages.alreadyThere(destination.name),
+        ]);
       }
 
       final connections = await repo.findAllConnections();
@@ -287,40 +372,156 @@ class HomeController extends GetxController {
         nodeIds: [for (final n in nodes) n.id!],
         connections: connections,
       );
-      final route = planner.findRoute(startId, destination.id!);
-      if (route == null || route.isEmpty) {
-        return (RouteStatus.noRoute, [RouteMessages.noRoute], null);
-      }
-      return (
-        RouteStatus.found,
-        buildRouteInstructions(
-          route: route,
-          nodesById: {for (final n in nodes) n.id!: n},
+      final nodesById = {for (final n in nodes) n.id!: n};
+
+      if (needsFloorChange(start, destination, nodes)) {
+        return _floorChangeOutcome(
+          start: start,
           destination: destination,
-        ),
-        destination,
-      );
+          nodes: nodes,
+          nodesById: nodesById,
+          planner: planner,
+          transitionGroup: transitionGroup,
+        );
+      }
+
+      final route = planner.findRoute(start.id!, destination.id!);
+      if (route == null || route.isEmpty) {
+        return const _RouteOutcome(RouteStatus.noRoute, [
+          RouteMessages.noRoute,
+        ]);
+      }
+      final lines = canGuide(route, start)
+          ? buildGuidedInstructions(
+              route: route,
+              nodesById: nodesById,
+              start: start,
+              summary: (meters, steps) =>
+                  '${destination.name} için rota hazır. Toplam yaklaşık '
+                  '$meters metre, $steps adım.',
+              arrivalHint: arrivalHintFor(destination),
+            )
+          : buildRouteInstructions(
+              route: route,
+              nodesById: nodesById,
+              destination: destination,
+            );
+      return _RouteOutcome(RouteStatus.found, lines, target: destination);
     } on DatabaseException {
-      return (RouteStatus.databaseError, [RouteMessages.databaseError], null);
+      return const _RouteOutcome(RouteStatus.databaseError, [
+        RouteMessages.databaseError,
+      ]);
     } catch (_) {
       // Eksik servis kaydı, tutarsız graf verisi (ArgumentError) vb.
-      return (RouteStatus.error, [RouteMessages.error], null);
+      return const _RouteOutcome(RouteStatus.error, [RouteMessages.error]);
     }
   }
 
+  /// Hedef başka kattayken: seçim istemi, seçilen geçişe rota veya (geçiş
+  /// etiketindeyse) kat değiştirme talimatı. Kat ancak diğer kattaki bir
+  /// etiket okununca değişmiş sayılır.
+  _RouteOutcome _floorChangeOutcome({
+    required NavigationNode start,
+    required NavigationNode destination,
+    required List<NavigationNode> nodes,
+    required Map<int, NavigationNode> nodesById,
+    required RoutePlanner planner,
+    required String? transitionGroup,
+  }) {
+    final found = findTransitionOptions(
+      start: start,
+      toFloor: destination.floor!,
+      nodes: nodes,
+      planner: planner,
+    );
+    final options = found.available;
+    final chosen = options.where((o) => o.group == transitionGroup).firstOrNull;
+
+    if (chosen == null) {
+      if (options.isEmpty) {
+        return _RouteOutcome(RouteStatus.noRoute, [
+          found.unboundHere.isEmpty
+              ? RouteMessages.noTransition(destination)
+              : RouteMessages.unboundTransitions(
+                  destination,
+                  found.unboundHere,
+                ),
+        ]);
+      }
+      if (options.length > 1) {
+        return _RouteOutcome(
+          RouteStatus.chooseTransition,
+          buildTransitionPrompt(destination, options),
+          target: destination,
+          options: options,
+        );
+      }
+    }
+    // Tek seçenek varsa o kullanılır.
+    final option = chosen ?? options.single;
+
+    if (option.here.id == start.id) {
+      return _RouteOutcome(
+        RouteStatus.changeFloor,
+        buildFloorChangeInstructions(
+          destination,
+          option,
+          // Aynı yolculukta aynı geçiş etiketi yeniden okundu: kat değişmedi.
+          repeat:
+              _floorChangeAt == start.id &&
+              _transitionGroup == option.group &&
+              activeDestination.value?.id == destination.id,
+        ),
+        target: destination,
+        transitionGroup: option.group,
+        floorChangeAt: start.id,
+      );
+    }
+
+    final route = option.route;
+    final lines = canGuide(route, start)
+        ? buildGuidedInstructions(
+            route: route,
+            nodesById: nodesById,
+            start: start,
+            summary: (meters, steps) =>
+                transitionRouteSummary(destination, option, meters, steps),
+            arrivalHint: transitionArrivalHint,
+          )
+        : [
+            transitionRouteSummary(
+              destination,
+              option,
+              formatMeters(route.totalDistanceMeters),
+              route.connections.length,
+            ),
+            ...buildRouteInstructions(
+              route: route,
+              nodesById: nodesById,
+              destination: option.here,
+            ).skip(1),
+            transitionArrivalHint,
+          ];
+    return _RouteOutcome(
+      RouteStatus.found,
+      lines,
+      target: destination,
+      transitionGroup: option.group,
+    );
+  }
+
   /// Sonucu yalnızca hâlâ en güncel istekse yazar; önce STT'yi kapatır,
-  /// sonra metnin tamamını bir kez seslendirir. [target] yalnızca rota
-  /// bulunduysa verilir; aksi hâlde aktif hedef temizlenir (varış dahil).
-  Future<void> _publish(
-    int request,
-    RouteStatus status,
-    List<String> lines, {
-    NavigationNode? target,
-  }) async {
+  /// sonra metnin tamamını bir kez seslendirir. Sonuçta hedef yoksa aktif
+  /// hedef ve kat değişimi durumu temizlenir (varış dahil).
+  Future<void> _publish(int request, _RouteOutcome outcome) async {
     if (request != _routeRequest) return;
-    routeStatus.value = status;
+    final lines = outcome.lines;
+    routeStatus.value = outcome.status;
     routeLines.assignAll(lines);
-    activeDestination.value = target;
+    activeDestination.value = outcome.target;
+    transitionOptions.assignAll(outcome.options);
+    _transitionGroup = outcome.transitionGroup;
+    _floorChangeAt = outcome.floorChangeAt;
 
     try {
       await _stt.stopListening();

@@ -8,6 +8,7 @@ verisi yüklemek için kullanılır. Release sürümünde hiçbir şey yapmaz.
 | Yöntem | Ne zaman | Girdi |
 |---|---|---|
 | Çok noktalı dosya (önerilen) | Bir katın tamamı, birden fazla nokta | `nodes` + `connections` içeren tek JSON dosyası |
+| A Blok pilotu | Gerçek pilot rotaları; UID'ler sonradan bağlanır | [tool/pilot_a_blok.json](../tool/pilot_a_blok.json) + `tool/pilot_uid.dart` ([pilot_a_blok.md](pilot_a_blok.md)) |
 | Eski iki noktalı yöntem | Yalnızca A → B denemesi | `FIELD_SEED_A_*` / `FIELD_SEED_B_*` anahtarları ([tool/field_seed.example.json](../tool/field_seed.example.json)) |
 
 ## Dosya biçimi
@@ -31,21 +32,35 @@ verisi yüklemek için kullanılır. Release sürümünde hiçbir şey yapmaz.
 
 | Alan | Zorunlu | Açıklama |
 |---|---|---|
-| `key` | evet | Yalnızca bu dosyada, bağlantılarda kullanılan sabit anahtar. Dosyada tekil olmalı. |
+| `key` | evet | Noktanın sabit kimliği. Veritabanına (`node_key`) yazılır; nokta bununla tanınır, UID değişse de aynı kalır. Dosyada tekil olmalı. |
 | `name` | evet | Kullanıcının sesle söyleyeceği ad. Dosyada ve veritabanındaki diğer noktalarda tekil olmalı. |
-| `nfc_uid` | evet | Etiketin UID'si; uygulamanın debug günlüğündeki `[NFC] ... Eşleştirme UID: ...` satırından **birebir** kopyalanmalı. Dosyada tekil olmalı. |
+| `nfc_uid` | hayır | Etiketin UID'si; uygulamanın debug günlüğündeki `[NFC] ... Eşleştirme UID: ...` satırından **birebir** kopyalanmalı. Dosyada tekil olmalı. Yoksa nokta etiketsiz yüklenir (etiket sonra bağlanır). |
 | `floor` | evet | Kat, tam sayı. Zemin kat `0`. |
 | `door_number` | hayır | Kapı numarası, **metin** olarak (tırnak içinde): `"0102"`, `"B-12"`. |
 | `arrival_note` | hayır | Hedefe varınca ad ile birlikte okunan ek not. |
+| `plan_code` | hayır | Kat planındaki kod (ör. `MA-Z-4`); yalnızca referans, okunmaz. |
+| `kind` | hayır* | `room`, `entrance`, `elevator`, `stairs`, `waypoint`. `waypoint` etiketsiz ara noktadır: UID alamaz, sesli hedef olamaz. |
+| `facing` | hayır* | Kullanıcı türün tarif ettiği duruştayken ("kapıya sırtınızı verin") baktığı plan yönü, 0–359. |
+| `transition` | hayır | Yalnızca `elevator`/`stairs`: aynı asansörün/merdivenin katlardaki noktalarını bağlayan grup adı (katta bir tane). |
+
+\* `heading` kullanan dosyada, bağlantısı başlayan her etiketli noktada `kind`
+ve `facing` zorunludur.
 
 **Bağlantı (`connections`)**: yönlüdür. `A → B` yazmak `B → A` oluşturmaz;
-iki yönlü bir koridor için iki ayrı satır yazın.
+iki yönlü bir koridor için iki ayrı satır yazın veya (`heading` ile)
+`"two_way": true` verin.
 
 | Alan | Açıklama |
 |---|---|
 | `from`, `to` | Dosyadaki nokta anahtarları. Bir nokta kendisine bağlanamaz. |
 | `distance_meters` | Metre, 0'dan büyük sayı (tırnaksız): `12.5`. |
-| `direction` | `from` noktasında yapılacak hareket: `forward`, `left`, `right`, `backward`, `up_stairs`, `down_stairs`, `up_elevator`, `down_elevator`. |
+| `direction` | `from` noktasında yapılacak sabit hareket: `forward`, `left`, `right`, `backward`, `up_stairs`, `down_stairs`, `up_elevator`, `down_elevator`. |
+| `heading` | `direction` yerine: bağlantı boyunca yürüme yönü, plan derecesi (0 planın üstü, 90 sağı, 180 altı, 270 solu). Sağ/sol, ardışık yönlerden yürüyüş yönüne göre hesaplanır ve "yaklaşık" metre ile okunur. Bir dosyada ya hep `heading` ya hep `direction` kullanılır. |
+| `two_way` | Yalnızca `heading` ile: ters yönü (yön + 180°) de oluşturur. |
+
+Kat değişimi `heading` kullanan dosyada bağlantıyla değil `transition`
+grubuyla tanımlanır. Merdiven/asansör için mesafe girilmez; kullanıcı diğer
+kattaki etiketi okutunca rota oradan devam eder.
 
 ## Örneği yükleme (Windows CMD)
 
@@ -88,19 +103,42 @@ adımları yeniden çalıştırın (hot reload/restart yetmez).
 
 Flutter, `--dart-define-from-file` dosyasındaki her değeri `anahtar=değer`
 metnine çevirir; iç içe listeler geçerli JSON olarak kalmaz. Betik seed
-dosyasını tek bir `FIELD_SEED_JSON` metin değerine koyar. Çıktı `build/`
-altına yazılır ve git'e girmez.
+dosyasını boşluksuz JSON'a çevirir, gzip ile sıkıştırır ve Base64 olarak tek
+bir `FIELD_SEED_JSON_GZ` değerine koyar. Uygulama açılışta bu değeri açıp
+normal saha verisi yükleyicisine verir. Çıktı `build/` altına yazılır ve
+git'e girmez. `tool/pilot_uid.dart` (`hazirla`, `bagla`, `degistir`,
+`kaldir`) aynı fonksiyonu kullanır.
 
-Değer derleme komutuyla taşındığı için çok büyük dosyalar Windows komut satırı
-sınırına (~32 000 karakter) takılabilir; bir kat için sorun olmaz.
+**Neden sıkıştırma:** Flutter define değerlerini Base64'e çevirip
+`gradlew.bat` komut satırına koyar. Windows'ta cmd.exe'nin 8191 karakterlik
+sınırı vardır. A Blok pilotu düz JSON olarak yaklaşık 8000 karakter tuttu ve
+Gradle "The command line is too long" hatası verdi. Sıkıştırılmış hâli
+yaklaşık 2400 karakterdir. Betik her yazımda boyutu yazdırır (UID
+yazdırmaz). Sıkıştırıldıktan sonra da 6000 karakteri aşan veri yazılmaz;
+seed dosyasını bölün.
+
+Eski, düz `FIELD_SEED_JSON` define dosyaları da okunur. İki anahtar aynı
+dosyada verilirse yükleme reddedilir.
 
 ## Yükleme kuralları
 
 - Tüm yükleme tek bir transaction içindedir; bir adım başarısız olursa hiçbir
   değişiklik kalmaz.
-- Nokta NFC UID ile tanınır. Aynı dosyayı tekrar yüklemek kayıt çoğaltmaz;
-  değişen alanlar (ad, kat, kapı numarası, varış notu, mesafe, yön) güncellenir.
-- Dosyada olmayan kayıtlara dokunulmaz, hiçbir kayıt silinmez.
+- Çok noktalı dosyada nokta `key` ile tanınır (anahtarı olmayan eski bir kayıt
+  aynı UID'yi taşıyorsa benimsenir). Aynı dosyayı tekrar yüklemek kayıt
+  çoğaltmaz; değişen alanlar (ad, UID, kat, kapı numarası, varış notu, tür,
+  duruş, geçiş, mesafe, yön) güncellenir. Dosyada UID yoksa bağ kaldırılır.
+- Eski iki noktalı yöntemde nokta NFC UID ile tanınır.
+- Bir UID dosyadaki noktalar arasında yer değiştirebilir. Dosyada olmayan bir
+  kayda bağlı UID'yi başka noktaya vermek reddedilir.
+- Çok noktalı dosya, kendi noktalarına dokunan bağlantıların tek kaynağıdır:
+  dosyadan çıkarılan bağlantılar (ör. eski kısayollar) silinir. Dosyanın
+  önceki sürümünden kalan anahtarlı etiketsiz ara noktalar da silinir; dosya
+  dışındaki başka bir noktaya bağlı ara nokta korunur. Silinen her şey
+  `[SAHA]` günlüğünde satır satır yazılır.
+- Etiketli noktalar ve UID bağları hiçbir zaman silinmez. Dosyada olmayan
+  diğer kayıtlara (ör. eski test odaları) ve birbirleri arasındaki
+  bağlantılara dokunulmaz.
 - Reddedilen veriler: tekrarlanan anahtar, NFC UID veya ad; boş alanlar; dosyada
   olmayan noktaya bağlantı; sıfır/negatif/metin mesafe; geçersiz yön; tam sayı
   olmayan kat; sayı olarak yazılmış kapı numarası; bilinmeyen alan adı;
@@ -110,7 +148,14 @@ sınırına (~32 000 karakter) takılabilir; bir kat için sorun olmaz.
 
 ## Veritabanı sürümü
 
-Şema sürümü 2'dir (`DatabaseService.schemaVersion`). Sürüm 1 kurulumlar ilk
-açılışta veri silinmeden taşınır: `nodes` tablosuna `floor` ve `door_number`,
-eski kurulumlarda eksikse `arrival_note` eklenir. Eski satırlarda bu sütunlar
-boş (`NULL`) kalır.
+Şema sürümü 3'tür (`DatabaseService.schemaVersion`). Eski kurulumlar ilk
+açılışta veri silinmeden taşınır:
+
+- 1 → 2: `nodes` tablosuna `floor` ve `door_number`, eksikse `arrival_note`.
+- 2 → 3: `node_nfc_id` boş olabilir hâle gelir (tablo aynı `node_id`'lerle
+  yeniden kurulur; bağlantılar korunur). `nodes` tablosuna `node_key`
+  (UNIQUE), `plan_code`, `node_kind`, `facing_heading`, `transition_group`;
+  `node_connections` tablosuna `heading` eklenir.
+
+Eski satırlarda yeni sütunlar boş (`NULL`) kalır. Yabancı anahtarlar
+`onOpen`'da açılır (geçiş sırasında kapalıdır).

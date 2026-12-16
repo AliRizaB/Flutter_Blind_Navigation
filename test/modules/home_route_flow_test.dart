@@ -109,6 +109,8 @@ void main() {
 
       expect(printed, [
         '[NFC] Kayıtlı olmayan etiket. Eşleştirme UID: TEST-UID-KAYITSIZ',
+        '[NFC] Pilot konuma bağlamak için: dart run tool/pilot_uid.dart '
+            'bagla KONUM TEST-UID-KAYITSIZ',
         '[NFC] Etiket UID: $girisUid → Giriş (node_id: $girisId)',
       ]);
     });
@@ -223,19 +225,28 @@ void main() {
     });
 
     test(
-      'yeni NFC başlangıcı eski rotayı ve devam eden isteği temizler',
+      'ara NFC etiketi hedefi korur; eski isteğin sonucu yeni okumayı ezmez',
       () async {
         await scanTag(girisUid);
         stt.say('Kütüphane');
         await settle();
         expect(controller.routeStatus.value, RouteStatus.found);
 
+        // Yoldaki etiket: eski okuma durdurulur, rota hedef korunarak
+        // yeni konumdan yeniden hesaplanır.
+        tts.spoken.clear();
         await scanTag(koridorUid);
-        expect(controller.routeStatus.value, RouteStatus.idle);
-        expect(controller.routeLines, isEmpty);
-        expect(log.last, 'tts.stop');
+        expect(log, contains('tts.stop'));
+        expect(controller.activeDestination.value?.name, 'Kütüphane');
+        expect(controller.routeStatus.value, RouteStatus.found);
+        expect(controller.routeLines, [
+          'Kütüphane için rota hazır. Toplam 7,5 metre, 1 adım.',
+          '1. Sağa dönün ve 7,5 metre ilerleyin. Varış noktası: Kütüphane.',
+        ]);
+        expect(tts.spoken, [controller.routeLines.join(' ')]);
 
-        // Hesaplama sürerken başlangıç değişirse sonuç yazılmaz.
+        // Hesaplama sürerken hedefin etiketi okunursa varış yazılır, geç
+        // biten eski hesaplama onu ezmez.
         final gate = Completer<void>();
         db.beforeQuery = (_) {
           db.beforeQuery = null;
@@ -249,8 +260,9 @@ void main() {
         await settle();
 
         expect(controller.currentNode.value?.name, 'Kütüphane');
-        expect(controller.routeStatus.value, RouteStatus.idle);
-        expect(tts.spoken, isEmpty);
+        expect(controller.routeStatus.value, RouteStatus.arrived);
+        expect(controller.routeLines, ['Hedefe ulaştınız: Kütüphane.']);
+        expect(tts.spoken, ['Hedefe ulaştınız: Kütüphane.']);
       },
     );
 

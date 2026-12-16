@@ -1,0 +1,70 @@
+{
+  "description": "İşletme Fakültesi A Blok pilot rotaları. Zemin kat oda rotaları yol-tarifi.pdf ölçümlerine göredir; giriş→asansör ve giriş→merdiven toplamları (7 m) ile 1. kat plandan hesaplanmış yaklaşık değerlerdir. Yönler plana göredir: 0 planın üstü, 90 sağı, 180 altı, 270 solu. NFC UID'leri bu dosyada YOKTUR; tool/pilot_uid.dart ile tool/pilot_uids.json dosyasına (git dışı) bağlanır. P121–P122 arası ölçülmediği için alt koridor 2 numaralı giriş tarafından bağlanmadı; 1. kattaki orta geçit sahada doğrulanana kadar eklenmedi. Ayrıntılar: docs/pilot_a_blok.md",
+  "nodes": [
+    { "key": "Z_SAG_GIRIS", "name": "Sağ giriş", "kind": "entrance", "floor": 0, "facing": 270 },
+    { "key": "P104", "name": "P104", "plan_code": "MA-Z-4", "door_number": "P104", "kind": "room", "floor": 0, "facing": 180 },
+    { "key": "P114", "name": "P114", "plan_code": "MA-Z-14", "door_number": "P114", "kind": "room", "floor": 0, "facing": 0 },
+    { "key": "Z_SAG_ASANSOR", "name": "Zemin kat sağ asansör", "kind": "elevator", "floor": 0, "facing": 0, "transition": "SAG_ASANSOR" },
+    { "key": "Z_SAG_ORTA_MERDIVEN", "name": "Zemin kat sağ orta merdiven", "kind": "stairs", "floor": 0, "facing": 90, "transition": "SAG_ORTA_MERDIVEN" },
+
+    { "key": "Z_GIRIS2_KAVSAK", "name": "2 numaralı giriş kavşağı", "kind": "waypoint", "floor": 0 },
+    { "key": "Z_P101_KOSESI", "name": "P101 koridoru köşesi", "kind": "waypoint", "floor": 0 },
+    { "key": "Z_P101", "name": "P101 kapısı", "kind": "waypoint", "floor": 0 },
+    { "key": "Z_P102", "name": "P102 kapısı", "kind": "waypoint", "floor": 0 },
+    { "key": "Z_P103", "name": "P103 kapısı", "kind": "waypoint", "floor": 0 },
+    { "key": "Z_P106", "name": "P106 kapısı", "kind": "waypoint", "floor": 0 },
+    { "key": "Z_P107", "name": "P107 kapısı", "kind": "waypoint", "floor": 0 },
+    { "key": "Z_P108", "name": "P108 kapısı", "kind": "waypoint", "floor": 0 },
+    { "key": "Z_P109", "name": "P109 kapısı", "kind": "waypoint", "floor": 0 },
+    { "key": "Z_P110", "name": "P110 kapısı", "kind": "waypoint", "floor": 0 },
+    { "key": "Z_GIRIS1_KAVSAK", "name": "1 numaralı giriş kavşağı", "kind": "waypoint", "floor": 0 },
+    { "key": "Z_P111", "name": "P111 kapısı", "kind": "waypoint", "floor": 0 },
+    { "key": "Z_P112", "name": "P112 kapısı", "kind": "waypoint", "floor": 0 },
+    { "key": "Z_P113", "name": "P113 kapısı", "kind": "waypoint", "floor": 0 },
+    { "key": "Z_P122", "name": "P122 kapısı", "kind": "waypoint", "floor": 0 },
+
+    { "key": "P204", "name": "P204", "plan_code": "MA-K1-4", "door_number": "P204", "kind": "room", "floor": 1, "facing": 180 },
+    { "key": "P214", "name": "P214", "plan_code": "MA-K1-14", "door_number": "P214", "kind": "room", "floor": 1, "facing": 0 },
+    { "key": "K1_SAG_ASANSOR", "name": "1. kat sağ asansör", "kind": "elevator", "floor": 1, "facing": 0, "transition": "SAG_ASANSOR" },
+    { "key": "K1_SAG_ORTA_MERDIVEN", "name": "1. kat sağ orta merdiven sahanlığı", "kind": "stairs", "floor": 1, "facing": 90, "transition": "SAG_ORTA_MERDIVEN" },
+
+    { "key": "K1_MERDIVEN_ONU", "name": "1. kat merdiven önü", "kind": "waypoint", "floor": 1 },
+    { "key": "K1_P204_KORIDOR_UCU", "name": "P204 koridoru, asansör tarafı ucu", "kind": "waypoint", "floor": 1 },
+    { "key": "K1_P214_KORIDOR_UCU", "name": "P214 koridoru, asansör tarafı ucu", "kind": "waypoint", "floor": 1 },
+    { "key": "K1_P204_HIZASI", "name": "P204 kapısı hizası", "kind": "waypoint", "floor": 1 },
+    { "key": "K1_P214_HIZASI", "name": "P214 kapısı hizası", "kind": "waypoint", "floor": 1 }
+  ],
+  "connections": [
+    { "from": "Z_SAG_GIRIS", "to": "Z_GIRIS2_KAVSAK", "distance_meters": 4.5, "heading": 270, "two_way": true },
+    { "from": "Z_GIRIS2_KAVSAK", "to": "Z_SAG_ORTA_MERDIVEN", "distance_meters": 2.5, "heading": 270, "two_way": true },
+    { "from": "Z_SAG_GIRIS", "to": "Z_SAG_ASANSOR", "distance_meters": 7, "heading": 180, "two_way": true },
+
+    { "from": "Z_GIRIS2_KAVSAK", "to": "Z_P101_KOSESI", "distance_meters": 2.5, "heading": 0, "two_way": true },
+    { "from": "Z_P101_KOSESI", "to": "Z_P101", "distance_meters": 3.25, "heading": 270, "two_way": true },
+    { "from": "Z_P101", "to": "Z_P102", "distance_meters": 3.6, "heading": 270, "two_way": true },
+    { "from": "Z_P102", "to": "Z_P103", "distance_meters": 3.7, "heading": 270, "two_way": true },
+    { "from": "Z_P103", "to": "P104", "distance_meters": 3.2, "heading": 270, "two_way": true },
+
+    { "from": "P104", "to": "Z_P106", "distance_meters": 6.9, "heading": 270, "two_way": true },
+    { "from": "Z_P106", "to": "Z_P107", "distance_meters": 3.85, "heading": 270, "two_way": true },
+    { "from": "Z_P107", "to": "Z_P108", "distance_meters": 3.15, "heading": 270, "two_way": true },
+    { "from": "Z_P108", "to": "Z_P109", "distance_meters": 3.6, "heading": 270, "two_way": true },
+    { "from": "Z_P109", "to": "Z_P110", "distance_meters": 3.6, "heading": 270, "two_way": true },
+    { "from": "Z_P110", "to": "Z_GIRIS1_KAVSAK", "distance_meters": 3, "heading": 180, "two_way": true },
+    { "from": "Z_GIRIS1_KAVSAK", "to": "Z_P111", "distance_meters": 3, "heading": 180, "two_way": true },
+    { "from": "Z_P111", "to": "Z_P112", "distance_meters": 3.4, "heading": 90, "two_way": true },
+    { "from": "Z_P112", "to": "Z_P113", "distance_meters": 3.7, "heading": 90, "two_way": true },
+    { "from": "Z_P113", "to": "P114", "distance_meters": 3.7, "heading": 90, "two_way": true },
+
+    { "from": "Z_GIRIS2_KAVSAK", "to": "Z_P122", "distance_meters": 3, "heading": 180, "two_way": true },
+
+    { "from": "K1_MERDIVEN_ONU", "to": "K1_SAG_ORTA_MERDIVEN", "distance_meters": 0.5, "heading": 270, "two_way": true },
+    { "from": "K1_MERDIVEN_ONU", "to": "K1_P204_KORIDOR_UCU", "distance_meters": 2.5, "heading": 0, "two_way": true },
+    { "from": "K1_MERDIVEN_ONU", "to": "K1_P214_KORIDOR_UCU", "distance_meters": 3, "heading": 180, "two_way": true },
+    { "from": "K1_P204_KORIDOR_UCU", "to": "K1_P204_HIZASI", "distance_meters": 25, "heading": 270, "two_way": true },
+    { "from": "K1_P204_HIZASI", "to": "P204", "distance_meters": 1, "heading": 0, "two_way": true },
+    { "from": "K1_P214_KORIDOR_UCU", "to": "K1_P214_HIZASI", "distance_meters": 3.5, "heading": 270, "two_way": true },
+    { "from": "K1_P214_HIZASI", "to": "P214", "distance_meters": 1, "heading": 180, "two_way": true },
+    { "from": "K1_P214_KORIDOR_UCU", "to": "K1_SAG_ASANSOR", "distance_meters": 6.5, "heading": 90, "two_way": true }
+  ]
+}

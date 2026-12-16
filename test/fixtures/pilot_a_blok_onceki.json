@@ -1,0 +1,48 @@
+{
+  "description": "İşletme Fakültesi A Blok pilot rotaları (zemin ve 1. kat, sağ uç). Mesafeler plandan hesaplanmış yaklaşık değerlerdir. Yönler plana göredir: 0 planın üstü, 90 sağı, 180 altı, 270 solu. NFC UID'leri bu dosyada YOKTUR; tool/pilot_uid.dart ile tool/pilot_uids.json dosyasına (git dışı) bağlanır. 1. kattaki orta geçit sahada doğrulanana kadar grafiğe eklenmedi. Ayrıntılar: docs/pilot_a_blok.md",
+  "nodes": [
+    { "key": "Z_SAG_GIRIS", "name": "Sağ giriş", "kind": "entrance", "floor": 0, "facing": 270 },
+    { "key": "P104", "name": "P104", "plan_code": "MA-Z-4", "door_number": "P104", "kind": "room", "floor": 0, "facing": 180 },
+    { "key": "P114", "name": "P114", "plan_code": "MA-Z-14", "door_number": "P114", "kind": "room", "floor": 0, "facing": 0 },
+    { "key": "Z_SAG_ASANSOR", "name": "Zemin kat sağ asansör", "kind": "elevator", "floor": 0, "facing": 0, "transition": "SAG_ASANSOR" },
+    { "key": "Z_SAG_ORTA_MERDIVEN", "name": "Zemin kat sağ orta merdiven", "kind": "stairs", "floor": 0, "facing": 90, "transition": "SAG_ORTA_MERDIVEN" },
+
+    { "key": "Z_MERDIVEN_ONU", "name": "Zemin kat merdiven önü", "kind": "waypoint", "floor": 0 },
+    { "key": "Z_P104_KORIDOR_UCU", "name": "P104 koridoru, asansör tarafı ucu", "kind": "waypoint", "floor": 0 },
+    { "key": "Z_P114_KORIDOR_UCU", "name": "P114 koridoru, asansör tarafı ucu", "kind": "waypoint", "floor": 0 },
+    { "key": "Z_P104_HIZASI", "name": "P104 kapısı hizası", "kind": "waypoint", "floor": 0 },
+    { "key": "Z_P114_HIZASI", "name": "P114 kapısı hizası", "kind": "waypoint", "floor": 0 },
+
+    { "key": "P204", "name": "P204", "plan_code": "MA-K1-4", "door_number": "P204", "kind": "room", "floor": 1, "facing": 180 },
+    { "key": "P214", "name": "P214", "plan_code": "MA-K1-14", "door_number": "P214", "kind": "room", "floor": 1, "facing": 0 },
+    { "key": "K1_SAG_ASANSOR", "name": "1. kat sağ asansör", "kind": "elevator", "floor": 1, "facing": 0, "transition": "SAG_ASANSOR" },
+    { "key": "K1_SAG_ORTA_MERDIVEN", "name": "1. kat sağ orta merdiven sahanlığı", "kind": "stairs", "floor": 1, "facing": 90, "transition": "SAG_ORTA_MERDIVEN" },
+
+    { "key": "K1_MERDIVEN_ONU", "name": "1. kat merdiven önü", "kind": "waypoint", "floor": 1 },
+    { "key": "K1_P204_KORIDOR_UCU", "name": "P204 koridoru, asansör tarafı ucu", "kind": "waypoint", "floor": 1 },
+    { "key": "K1_P214_KORIDOR_UCU", "name": "P214 koridoru, asansör tarafı ucu", "kind": "waypoint", "floor": 1 },
+    { "key": "K1_P204_HIZASI", "name": "P204 kapısı hizası", "kind": "waypoint", "floor": 1 },
+    { "key": "K1_P214_HIZASI", "name": "P214 kapısı hizası", "kind": "waypoint", "floor": 1 }
+  ],
+  "connections": [
+    { "from": "Z_SAG_GIRIS", "to": "Z_MERDIVEN_ONU", "distance_meters": 6.5, "heading": 270, "two_way": true },
+    { "from": "Z_MERDIVEN_ONU", "to": "Z_SAG_ORTA_MERDIVEN", "distance_meters": 0.5, "heading": 270, "two_way": true },
+    { "from": "Z_SAG_GIRIS", "to": "Z_SAG_ASANSOR", "distance_meters": 7, "heading": 180, "two_way": true },
+    { "from": "Z_MERDIVEN_ONU", "to": "Z_P104_KORIDOR_UCU", "distance_meters": 2.5, "heading": 0, "two_way": true },
+    { "from": "Z_MERDIVEN_ONU", "to": "Z_P114_KORIDOR_UCU", "distance_meters": 3, "heading": 180, "two_way": true },
+    { "from": "Z_P104_KORIDOR_UCU", "to": "Z_P104_HIZASI", "distance_meters": 25, "heading": 270, "two_way": true },
+    { "from": "Z_P104_HIZASI", "to": "P104", "distance_meters": 1, "heading": 0, "two_way": true },
+    { "from": "Z_P114_KORIDOR_UCU", "to": "Z_P114_HIZASI", "distance_meters": 3.5, "heading": 270, "two_way": true },
+    { "from": "Z_P114_HIZASI", "to": "P114", "distance_meters": 1, "heading": 180, "two_way": true },
+    { "from": "Z_P114_KORIDOR_UCU", "to": "Z_SAG_ASANSOR", "distance_meters": 6.5, "heading": 90, "two_way": true },
+
+    { "from": "K1_MERDIVEN_ONU", "to": "K1_SAG_ORTA_MERDIVEN", "distance_meters": 0.5, "heading": 270, "two_way": true },
+    { "from": "K1_MERDIVEN_ONU", "to": "K1_P204_KORIDOR_UCU", "distance_meters": 2.5, "heading": 0, "two_way": true },
+    { "from": "K1_MERDIVEN_ONU", "to": "K1_P214_KORIDOR_UCU", "distance_meters": 3, "heading": 180, "two_way": true },
+    { "from": "K1_P204_KORIDOR_UCU", "to": "K1_P204_HIZASI", "distance_meters": 25, "heading": 270, "two_way": true },
+    { "from": "K1_P204_HIZASI", "to": "P204", "distance_meters": 1, "heading": 0, "two_way": true },
+    { "from": "K1_P214_KORIDOR_UCU", "to": "K1_P214_HIZASI", "distance_meters": 3.5, "heading": 270, "two_way": true },
+    { "from": "K1_P214_HIZASI", "to": "P214", "distance_meters": 1, "heading": 180, "two_way": true },
+    { "from": "K1_P214_KORIDOR_UCU", "to": "K1_SAG_ASANSOR", "distance_meters": 6.5, "heading": 90, "two_way": true }
+  ]
+}

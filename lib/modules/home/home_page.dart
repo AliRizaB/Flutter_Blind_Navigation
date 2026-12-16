@@ -2,8 +2,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import 'package:flutter_blind_navigation/model/navigation_node.dart';
 import 'package:flutter_blind_navigation/modules/home/home_controller.dart';
 import 'package:flutter_blind_navigation/modules/test_page/basic_test_page.dart';
+import 'package:flutter_blind_navigation/routing/floor_transition.dart';
+import 'package:flutter_blind_navigation/routing/route_instructions.dart';
 import 'package:flutter_blind_navigation/theme/app_theme.dart';
 
 /// Dijital Kampüs Asistanı ana ekranı (gereksinim belgesi, sayfa 12).
@@ -297,12 +300,17 @@ class _RouteCard extends GetView<HomeController> {
           ? 'Rota hesaplanıyor…'
           : (lines.isEmpty ? '' : lines.first);
       final steps = processing ? const <String>[] : lines.skip(1);
+      final options = status == RouteStatus.chooseTransition
+          ? controller.transitionOptions.toList()
+          : const <TransitionOption>[];
       final (icon, color) = switch (status) {
         RouteStatus.idle || RouteStatus.processing => (
           Icons.hourglass_top,
           AppColors.textSecondary,
         ),
         RouteStatus.found => (Icons.directions_walk, AppColors.success),
+        RouteStatus.chooseTransition => (Icons.alt_route, AppColors.warning),
+        RouteStatus.changeFloor => (Icons.swap_vert, AppColors.success),
         RouteStatus.arrived => (Icons.check_circle, AppColors.success),
         RouteStatus.alreadyThere => (Icons.flag_outlined, AppColors.success),
         RouteStatus.needsLocation => (Icons.nfc, AppColors.warning),
@@ -343,12 +351,46 @@ class _RouteCard extends GetView<HomeController> {
                     ),
                   ),
                 ],
+                for (final option in options) ...[
+                  const SizedBox(height: 12),
+                  _TransitionButton(option),
+                ],
               ],
             ),
           ),
         ),
       );
     });
+  }
+}
+
+/// Kat değişimi için asansör/merdiven seçim düğmesi. Sesle "asansör" veya
+/// "merdiven" demekle aynı işi yapar.
+class _TransitionButton extends GetView<HomeController> {
+  final TransitionOption option;
+
+  const _TransitionButton(this.option);
+
+  @override
+  Widget build(BuildContext context) {
+    final distance = option.route.isEmpty
+        ? 'bulunduğunuz yer'
+        : 'yaklaşık ${formatMeters(option.route.totalDistanceMeters)} metre';
+    final label = '${option.label} ile git';
+    return Semantics(
+      button: true,
+      label: label,
+      hint: '${option.here.name}, $distance.',
+      excludeSemantics: true,
+      onTap: () => controller.chooseTransition(option),
+      child: FilledButton.icon(
+        onPressed: () => controller.chooseTransition(option),
+        icon: Icon(
+          option.kind == NodeKind.elevator ? Icons.elevator : Icons.stairs,
+        ),
+        label: Text('$label ($distance)', textAlign: TextAlign.center),
+      ),
+    );
   }
 }
 

@@ -174,15 +174,19 @@ void main() {
   });
 
   group('tool/field_seed_define.dart', () {
-    test('seed dosyasını tek anahtarlı define dosyasına çevirir', () {
+    test('seed dosyasını tek anahtarlı, sıkıştırılmış define dosyasına '
+        'çevirir', () {
       final define =
           jsonDecode(define_tool.buildDefineFile(_synthetic()))
               as Map<String, dynamic>;
 
-      expect(define.keys, [FieldSeedKeys.json]);
-      final value = define[FieldSeedKeys.json] as String;
+      expect(define.keys, [FieldSeedKeys.jsonGzip]);
+      final value = define[FieldSeedKeys.jsonGzip] as String;
       expect(value, isNot(contains('\n')));
-      expect(FieldSeed.fromJson(value).nodes, hasLength(3));
+      expect(
+        FieldSeed.fromSources(json: '', jsonGzip: value, legacy: {})!.nodes,
+        hasLength(3),
+      );
     });
 
     test('nodes listesi olmayan dosya reddedilir', () {
@@ -197,7 +201,9 @@ void main() {
       () {
         // `flutter test --dart-define-from-file=build/field_seed.define.json`
         // ile çalıştırıldığında Flutter aracının taşıma yolunu doğrular.
-        const value = String.fromEnvironment(FieldSeedKeys.json);
+        const value =
+            String.fromEnvironment(FieldSeedKeys.json) +
+            String.fromEnvironment(FieldSeedKeys.jsonGzip);
         final seed = FieldSeed.fromEnvironment()!;
         expect(value, isNotEmpty);
         expect(seed.nodes.map((n) => n.name), [
@@ -206,8 +212,10 @@ void main() {
           'Sentetik Nokta C',
         ]);
       },
-      skip: const String.fromEnvironment(FieldSeedKeys.json).isEmpty
-          ? 'FIELD_SEED_JSON verilmedi'
+      skip:
+          const String.fromEnvironment(FieldSeedKeys.json).isEmpty &&
+              const String.fromEnvironment(FieldSeedKeys.jsonGzip).isEmpty
+          ? 'FIELD_SEED_JSON / FIELD_SEED_JSON_GZ verilmedi'
           : false,
     );
   });

@@ -26,14 +26,15 @@ flutter test test/foo_test.dart --plain-name "name"   # run a single test
 
 ### Navigation graph data model
 
-- `nodes` table → `NavigationNode` (`node_id`, `node_name`, unique `node_nfc_id`, nullable `arrival_note`, `floor` (ground floor = 0) and `door_number` (TEXT)).
-- Schema version is `DatabaseService.schemaVersion` (2). `openOptions()` holds version/onCreate/onUpgrade and is reused by tests with `sqflite_common_ffi` (real SQLite). A new column needs `_onCreate`, an `onUpgrade` step, and a migration test in `test/service/database_migration_test.dart`.
-- Debug-only field data loader: [lib/debug/field_seed.dart](lib/debug/field_seed.dart); usage in [docs/field_seed.md](docs/field_seed.md).
-- `node_connections` table → `NodeConnections`: a **directed** edge (`start_node_id` → `destination_node_id`) with `distance_meters` (> 0) and a `direction`.
+- `nodes` table → `NavigationNode` (`node_id`, `node_name`, unique nullable `node_nfc_id` (null = tag not bound yet, or untagged waypoint), nullable `arrival_note`, `floor` (ground floor = 0), `door_number` (TEXT), unique `node_key` (stable location id from the seed file), `plan_code`, `node_kind`, `facing_heading`, `transition_group`).
+- `NodeKind` enum ([lib/model/navigation_node.dart](lib/model/navigation_node.dart)) has a DB `CHECK` list like `TurnDirection`. **If you add or rename a `NodeKind`, also update the CHECK in `DatabaseService._nodesTableSql`, bump the version, and add an `onUpgrade` migration.** `waypoint` nodes cannot have an NFC id (table CHECK) and are never voice destinations.
+- Schema version is `DatabaseService.schemaVersion` (3). `openOptions()` holds version/onConfigure/onCreate/onUpgrade/onOpen and is reused by tests with `sqflite_common_ffi` (real SQLite). Foreign keys are turned on in `onOpen` (off during migrations, because v3 rebuilds `nodes`). A new column needs `_onCreate`, an `onUpgrade` step, and a migration test in `test/service/database_migration_test.dart`.
+- Debug-only field data loader: [lib/debug/field_seed.dart](lib/debug/field_seed.dart); usage in [docs/field_seed.md](docs/field_seed.md). The seed reaches the app as a gzip + Base64 `FIELD_SEED_JSON_GZ` dart-define ([lib/debug/field_seed_payload.dart](lib/debug/field_seed_payload.dart), pure Dart, shared with `tool/`), because plain JSON overflowed the Windows Gradle command line; plain `FIELD_SEED_JSON` is still read. A Blok pilot graph and NFC pairing: [docs/pilot_a_blok.md](docs/pilot_a_blok.md) (real UIDs live only in git-ignored `tool/pilot_uids.json`).
+- `node_connections` table → `NodeConnections`: a **directed** edge (`start_node_id` → `destination_node_id`) with `distance_meters` (> 0), a `direction`, and an optional plan `heading` (0–359). With headings, left/right turns are computed from consecutive headings ([lib/routing/guidance.dart](lib/routing/guidance.dart)) and `direction` is stored as `forward`.
+- Floor changes use `transition_group` (same elevator/stairs on different floors), not graph edges ([lib/routing/floor_transition.dart](lib/routing/floor_transition.dart)): route to the transition tag, give the floor-change instruction, continue only after a real tag read on the target floor.
 - `TurnDirection` enum ([lib/model/node_connections.dart](lib/model/node_connections.dart)) holds each direction's DB string, its Turkish TTS phrase, and a short label. The DB has a `CHECK` constraint that lists the allowed `direction` strings. **If you add or rename a `TurnDirection`, also update the CHECK in `DatabaseService._onCreate`, bump the DB `version`, and add an `onUpgrade` migration.**
 - All table and column names live in `DBConstants` ([lib/service/database_service.dart](lib/service/database_service.dart)). Always use those constants and never hard-coded strings. Foreign keys are turned on in `onConfigure`, and deleting a node cascades to its edges.
-- The query/repository layer has not been written yet (see the TODO in `DatabaseService`).
-- The `more` package is a dependency so its graph and `shortestPath` (Dijkstra) can do route computation. This is not wired up yet.
+- Queries live in `NodeRepository` ([lib/repository/node_repository.dart](lib/repository/node_repository.dart)); routes use `RoutePlanner` (Dijkstra from the `more` package).
 
 ### Platform notes
 

@@ -2,9 +2,11 @@ import 'package:flutter_blind_navigation/model/navigation_node.dart';
 import 'package:flutter_blind_navigation/model/node_connections.dart';
 import 'package:flutter_blind_navigation/routing/route_planner.dart';
 
-/// Metreyi Türkçe okunacak biçimde yazar: `5`, `2,5`.
+/// Metreyi Türkçe okunacak biçimde yazar: `5`, `2,5`. Ondalığa yuvarlar;
+/// küçük pay, toplamlardaki kayan nokta hatasının (13,75 → 13,7499…)
+/// yuvarlamayı değiştirmesini önler.
 String formatMeters(double meters) {
-  final rounded = (meters * 10).round() / 10;
+  final rounded = (meters * 10 + 1e-6).round() / 10;
   if (rounded == rounded.roundToDouble()) return rounded.toInt().toString();
   return rounded.toStringAsFixed(1).replaceAll('.', ',');
 }

@@ -3,18 +3,24 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 
+import 'package:flutter_blind_navigation/debug/field_seed_payload.dart';
+import 'package:flutter_blind_navigation/model/navigation_node.dart';
 import 'package:flutter_blind_navigation/model/node_connections.dart';
 import 'package:flutter_blind_navigation/routing/destination_matcher.dart';
 import 'package:flutter_blind_navigation/service/database_service.dart';
 
 /// Saha verisinin `--dart-define-from-file` anahtarları.
 ///
-/// İki yöntem vardır, aynı anda yalnızca biri kullanılabilir:
-/// - [json]: çok noktalı dosya (`nodes` + `connections`), JSON metni olarak.
-///   `tool/field_seed_define.dart` bu değeri seed dosyasından üretir.
+/// Yöntemler, aynı anda yalnızca biri kullanılabilir:
+/// - [jsonGzip]: çok noktalı dosya, gzip + Base64 ile sıkıştırılmış.
+///   `tool/field_seed_define.dart` ve `tool/pilot_uid.dart` bu değeri üretir.
+///   Windows'ta Gradle komut satırı sınırına takılmamak için kullanılır.
+/// - [json]: çok noktalı dosya (`nodes` + `connections`), düz JSON metni
+///   olarak. Eski define dosyaları için desteklenir.
 /// - `FIELD_SEED_A_*` / `FIELD_SEED_B_*`: eski iki noktalı yöntem.
 abstract class FieldSeedKeys {
   static const json = 'FIELD_SEED_JSON';
+  static const jsonGzip = fieldSeedGzipKey;
 
   static const aName = 'FIELD_SEED_A_NAME';
   static const aUid = 'FIELD_SEED_A_UID';
@@ -36,12 +42,18 @@ class FieldSeedException implements Exception {
   String toString() => 'Saha verisi geçersiz:\n- ${errors.join('\n- ')}';
 }
 
-/// Dosyadaki bir nokta. [key] yalnızca dosya içinde bağlantılar için
-/// kullanılır; veritabanında nokta NFC UID'si ile tanınır.
+/// Dosyadaki bir nokta.
+///
+/// Çok noktalı dosyada [key] noktanın sabit kimliğidir ve veritabanına
+/// (`node_key`) yazılır: UID sonradan bağlansa veya değişse de nokta aynı
+/// kalır. Eski iki noktalı yöntemde nokta NFC UID'si ile tanınır.
 class SeedNode {
   final String key;
   final String name;
-  final String nfcUid;
+
+  /// Etiket UID'si; etiketi henüz eşleştirilmemiş noktada ve etiketsiz ara
+  /// noktada `null`.
+  final String? nfcUid;
 
   /// Kat; zemin kat 0. Eski iki noktalı yöntemde bilinmez (`null`).
   final int? floor;
@@ -50,8 +62,19 @@ class SeedNode {
   final String? doorNumber;
   final String? arrivalNote;
 
-  /// `true` ise kat, kapı numarası ve varış notu da dosyadan gelir ve
-  /// veritabanına yazılır. Eski yöntemde yalnızca ad yönetilir.
+  /// Kat planındaki kod (ör. `MA-Z-4`); yalnızca referans.
+  final String? planCode;
+  final NodeKind? kind;
+
+  /// Kullanıcı başlangıç duruşundayken baktığı plan yönü (derece).
+  final int? facing;
+
+  /// Aynı asansörün/merdivenin katlardaki noktalarını bağlayan grup.
+  final String? transition;
+
+  /// `true` ise kat, kapı numarası, varış notu ve yönlendirme alanları da
+  /// dosyadan gelir ve veritabanına yazılır. Eski yöntemde yalnızca ad
+  /// yönetilir.
   final bool hasDetails;
 
   const SeedNode({
@@ -61,23 +84,32 @@ class SeedNode {
     this.floor,
     this.doorNumber,
     this.arrivalNote,
+    this.planCode,
+    this.kind,
+    this.facing,
+    this.transition,
     this.hasDetails = true,
   });
 }
 
 /// Dosyadaki yönlü bir bağlantı: [fromKey] → [toKey]. Ters yön ayrıca
-/// yazılmadıkça oluşturulmaz.
+/// yazılmadıkça (veya `two_way` verilmedikçe) oluşturulmaz.
 class SeedConnection {
   final String fromKey;
   final String toKey;
   final double distanceMeters;
   final TurnDirection direction;
 
+  /// Yürüme yönü, plan derecesi. Verilirse dönüşler bundan hesaplanır ve
+  /// [direction] `forward` olarak saklanır.
+  final int? heading;
+
   const SeedConnection({
     required this.fromKey,
     required this.toKey,
     required this.distanceMeters,
     required this.direction,
+    this.heading,
   });
 }
 
@@ -176,14 +208,20 @@ class FieldSeed {
   /// {
   ///   "description": "isteğe bağlı açıklama",
   ///   "nodes": [
-  ///     {"key": "A", "name": "...", "nfc_uid": "...", "floor": 0,
-  ///      "door_number": "isteğe bağlı, metin", "arrival_note": "isteğe bağlı"}
+  ///     {"key": "A", "name": "...", "nfc_uid": "isteğe bağlı", "floor": 0,
+  ///      "door_number": "isteğe bağlı, metin", "arrival_note": "isteğe bağlı",
+  ///      "plan_code": "...", "kind": "room", "facing": 180,
+  ///      "transition": "yalnızca asansör/merdiven"}
   ///   ],
   ///   "connections": [
-  ///     {"from": "A", "to": "B", "distance_meters": 5, "direction": "forward"}
+  ///     {"from": "A", "to": "B", "distance_meters": 5, "direction": "forward"},
+  ///     {"from": "B", "to": "C", "distance_meters": 3, "heading": 90,
+  ///      "two_way": true}
   ///   ]
   /// }
   /// ```
+  ///
+  /// Kurallar ve alanlar: `docs/field_seed.md`.
   ///
   /// Tüm hatalar toplanır ve tek bir [FieldSeedException] ile fırlatılır.
   static FieldSeed fromJson(String source) {
@@ -233,43 +271,77 @@ class FieldSeed {
     };
     final connections = <SeedConnection>[];
     final pairs = <(String, String)>{};
+    final headed = <bool>{};
     for (final (i, raw) in (rawConnections as List).indexed) {
-      final c = _parseConnection(raw, 'connections[$i]', keys, errors);
-      if (c == null) continue;
-      if (!pairs.add((c.fromKey, c.toKey))) {
-        errors.add(
-          'connections[$i]: "${c.fromKey}" → "${c.toKey}" bağlantısı '
-          'dosyada birden fazla kez var.',
-        );
-        continue;
+      final parsed = _parseConnection(raw, 'connections[$i]', keys, errors);
+      for (final c in parsed) {
+        headed.add(c.heading != null);
+        if (!pairs.add((c.fromKey, c.toKey))) {
+          errors.add(
+            'connections[$i]: "${c.fromKey}" → "${c.toKey}" bağlantısı '
+            'dosyada birden fazla kez var.',
+          );
+          continue;
+        }
+        connections.add(c);
       }
-      connections.add(c);
     }
+    if (headed.length > 1) {
+      errors.add(
+        'Bağlantıların bir kısmı "heading", bir kısmı "direction" kullanıyor. '
+        'Karışık rotada dönüşler yanlış söylenir; dosyada tek yöntem kullanın.',
+      );
+    }
+    if (headed.contains(true)) _requireFacing(nodes, connections, errors);
+    _checkTransitions(nodes, errors);
 
     if (errors.isNotEmpty) throw FieldSeedException(errors);
     return FieldSeed(nodes: nodes, connections: connections);
   }
 
-  /// [json] doluysa çok noktalı yöntem, değilse eski [legacy] anahtarları
-  /// kullanılır. Hiçbiri verilmediyse `null` döner.
+  /// [jsonGzip] (sıkıştırılmış) ya da [json] doluysa çok noktalı yöntem,
+  /// değilse eski [legacy] anahtarları kullanılır. Hiçbiri verilmediyse
+  /// `null` döner.
   static FieldSeed? fromSources({
     required String json,
+    String jsonGzip = '',
     required Map<String, String> legacy,
   }) {
     final hasLegacy = legacy.values.any((v) => v.trim().isNotEmpty);
-    if (json.trim().isEmpty) return fromValues(legacy);
-    if (hasLegacy) {
+    final hasJson = json.trim().isNotEmpty;
+    final hasGzip = jsonGzip.trim().isNotEmpty;
+    if (!hasJson && !hasGzip) return fromValues(legacy);
+    if (hasJson && hasGzip) {
       throw FieldSeedException([
-        '${FieldSeedKeys.json} ile FIELD_SEED_A_*/B_* anahtarları birlikte '
-            'verilmiş. Tek bir yöntem kullanın.',
+        '${FieldSeedKeys.json} ile ${FieldSeedKeys.jsonGzip} birlikte '
+            'verilmiş. Define dosyasını yeniden üretin (dart run '
+            'tool/pilot_uid.dart hazirla).',
       ]);
     }
-    return fromJson(json);
+    if (hasLegacy) {
+      throw FieldSeedException([
+        '${hasGzip ? FieldSeedKeys.jsonGzip : FieldSeedKeys.json} ile '
+            'FIELD_SEED_A_*/B_* anahtarları birlikte verilmiş. Tek bir '
+            'yöntem kullanın.',
+      ]);
+    }
+    if (!hasGzip) return fromJson(json);
+    final String decoded;
+    try {
+      decoded = decodeSeedPayload(jsonGzip);
+    } on FormatException catch (e) {
+      throw FieldSeedException([
+        '${FieldSeedKeys.jsonGzip} açılamadı: ${e.message} Define dosyasını '
+            'yeniden üretin (dart run tool/pilot_uid.dart hazirla).',
+      ]);
+    }
+    return fromJson(decoded);
   }
 
   /// Derleme zamanında verilen `--dart-define` değerleri.
   static FieldSeed? fromEnvironment() => fromSources(
     json: const String.fromEnvironment(FieldSeedKeys.json),
+    jsonGzip: const String.fromEnvironment(FieldSeedKeys.jsonGzip),
     legacy: const {
       FieldSeedKeys.aName: String.fromEnvironment(FieldSeedKeys.aName),
       FieldSeedKeys.aUid: String.fromEnvironment(FieldSeedKeys.aUid),
@@ -290,8 +362,19 @@ const _nodeFields = {
   'floor',
   'door_number',
   'arrival_note',
+  'plan_code',
+  'kind',
+  'facing',
+  'transition',
 };
-const _connectionFields = {'from', 'to', 'distance_meters', 'direction'};
+const _connectionFields = {
+  'from',
+  'to',
+  'distance_meters',
+  'direction',
+  'heading',
+  'two_way',
+};
 
 bool _isPlaceholder(String value) => value.contains('<') || value.contains('>');
 
@@ -301,6 +384,25 @@ TurnDirection? _directionOf(String value) =>
 String _invalidDirection(String value) =>
     'Geçersiz yön: "$value". İzin verilenler: '
     '${TurnDirection.values.map((d) => d.dbValue).join(', ')}.';
+
+/// 0–359 arası tam sayı plan yönü; yoksa `null`, geçersizse hata.
+int? _optionalHeading(
+  Map<String, dynamic> map,
+  String field,
+  String where,
+  List<String> errors,
+) {
+  final value = map[field];
+  if (value == null) return null;
+  if (value is! int || value < 0 || value > 359) {
+    errors.add(
+      '$where: "$field" 0–359 arası tam sayı (derece) olmalı: 0 planın üstü, '
+      '90 sağı, 180 altı, 270 solu. Verilen: $value.',
+    );
+    return null;
+  }
+  return value;
+}
 
 void _rejectUnknownFields(
   Map<String, dynamic> map,
@@ -372,7 +474,10 @@ SeedNode? _parseNode(Object? raw, String where, List<String> errors) {
   final label = key == null ? where : '$where ("$key")';
   _rejectUnknownFields(raw, _nodeFields, label, errors);
   final name = _requiredText(raw, 'name', label, errors);
-  final uid = _requiredText(raw, 'nfc_uid', label, errors);
+  // UID isteğe bağlıdır (etiket sonra bağlanır) ama verildiyse boş olamaz.
+  final uid = raw['nfc_uid'] == null
+      ? null
+      : _requiredText(raw, 'nfc_uid', label, errors);
   final floor = raw['floor'];
   if (floor is! int) {
     errors.add(
@@ -382,15 +487,83 @@ SeedNode? _parseNode(Object? raw, String where, List<String> errors) {
   }
   final door = _optionalText(raw, 'door_number', label, errors);
   final note = _optionalText(raw, 'arrival_note', label, errors);
+  final planCode = _optionalText(raw, 'plan_code', label, errors);
+  final rawKind = raw['kind'];
+  final kind = rawKind is String ? NodeKind.fromDb(rawKind) : null;
+  if (rawKind != null && kind == null) {
+    errors.add(
+      '$label: geçersiz tür "$rawKind". İzin verilenler: '
+      '${NodeKind.values.map((k) => k.dbValue).join(', ')}.',
+    );
+  }
+  final facing = _optionalHeading(raw, 'facing', label, errors);
+  final transition = _optionalText(raw, 'transition', label, errors);
+  if (kind == NodeKind.waypoint) {
+    for (final field in ['nfc_uid', 'facing', 'transition']) {
+      if (raw[field] != null) {
+        errors.add('$label: etiketsiz ara noktada (waypoint) "$field" olamaz.');
+      }
+    }
+  }
+  if (transition != null && !(kind?.isTransition ?? false)) {
+    errors.add(
+      '$label: "transition" yalnızca "elevator" veya "stairs" türünde '
+      'kullanılabilir.',
+    );
+  }
   if (errors.length != before) return null;
   return SeedNode(
     key: key!,
     name: name!,
-    nfcUid: uid!,
+    nfcUid: uid,
     floor: floor as int,
     doorNumber: door,
     arrivalNote: note,
+    planCode: planCode,
+    kind: kind,
+    facing: facing,
+    transition: transition,
   );
+}
+
+/// `heading` kullanan dosyada rotanın başlayabileceği her etiketli nokta
+/// için kullanıcının duruşu (`kind` ve `facing`) bilinmeli; yoksa ilk
+/// dönüş söylenemez.
+void _requireFacing(
+  List<SeedNode> nodes,
+  List<SeedConnection> connections,
+  List<String> errors,
+) {
+  final starts = {for (final c in connections) c.fromKey};
+  for (final n in nodes) {
+    if (!starts.contains(n.key) || n.kind == NodeKind.waypoint) continue;
+    if (n.kind == null || n.facing == null) {
+      errors.add(
+        '"${n.key}": "heading" kullanan dosyada etiketli noktaya "kind" ve '
+        '"facing" gerekli (ilk dönüş bunlara göre söylenir). Etiketsizse '
+        '"kind": "waypoint" yazın.',
+      );
+    }
+  }
+}
+
+/// Aynı geçiş grubundaki noktalar aynı türde olmalı ve her katta en çok
+/// bir tane bulunmalı.
+void _checkTransitions(List<SeedNode> nodes, List<String> errors) {
+  final byGroup = <String, List<SeedNode>>{};
+  for (final n in nodes) {
+    final group = n.transition;
+    if (group != null) byGroup.putIfAbsent(group, () => []).add(n);
+  }
+  for (final MapEntry(key: group, value: members) in byGroup.entries) {
+    if (members.map((n) => n.kind).toSet().length > 1) {
+      errors.add('"$group" geçişindeki noktaların türü farklı.');
+    }
+    final floors = members.map((n) => n.floor).toList();
+    if (floors.toSet().length != floors.length) {
+      errors.add('"$group" geçişinin aynı katta birden fazla noktası var.');
+    }
+  }
 }
 
 void _rejectDuplicates(List<SeedNode> nodes, List<String> errors) {
@@ -402,7 +575,7 @@ void _rejectDuplicates(List<SeedNode> nodes, List<String> errors) {
     if (key != null) {
       errors.add('Nokta anahtarı tekrarlanıyor: "${n.key}".');
     }
-    final uid = byUid[n.nfcUid];
+    final uid = n.nfcUid == null ? null : byUid[n.nfcUid];
     if (uid != null) {
       errors.add(
         'Aynı NFC UID iki noktaya verilmiş: "${n.nfcUid}" '
@@ -417,12 +590,13 @@ void _rejectDuplicates(List<SeedNode> nodes, List<String> errors) {
       );
     }
     byKey.putIfAbsent(n.key, () => n);
-    byUid.putIfAbsent(n.nfcUid, () => n);
+    if (n.nfcUid != null) byUid.putIfAbsent(n.nfcUid!, () => n);
     byName.putIfAbsent(normalizePlaceName(n.name), () => n);
   }
 }
 
-SeedConnection? _parseConnection(
+/// Bağlantıyı okur. `two_way` ise ters yönü de (yön + 180°) döndürür.
+List<SeedConnection> _parseConnection(
   Object? raw,
   String where,
   Set<String> keys,
@@ -430,7 +604,7 @@ SeedConnection? _parseConnection(
 ) {
   if (raw is! Map<String, dynamic>) {
     errors.add('$where: bağlantı bir JSON nesnesi olmalı.');
-    return null;
+    return const [];
   }
   final before = errors.length;
   _rejectUnknownFields(raw, _connectionFields, where, errors);
@@ -454,17 +628,53 @@ SeedConnection? _parseConnection(
     );
   }
   final rawDirection = raw['direction'];
-  final direction = rawDirection is String ? _directionOf(rawDirection) : null;
-  if (direction == null) {
-    errors.add('$label: ${_invalidDirection('${rawDirection ?? ''}')}');
+  final heading = _optionalHeading(raw, 'heading', label, errors);
+  TurnDirection? direction;
+  if (rawDirection != null && raw['heading'] != null) {
+    errors.add(
+      '$label: "direction" ve "heading" birlikte verilemez; plan yönlü '
+      'dosyada yalnızca "heading" kullanın.',
+    );
+  } else if (rawDirection != null) {
+    direction = rawDirection is String ? _directionOf(rawDirection) : null;
+    if (direction == null) {
+      errors.add('$label: ${_invalidDirection('$rawDirection')}');
+    }
+  } else if (raw['heading'] == null) {
+    errors.add(
+      '$label: yön yok. "direction" (${TurnDirection.values.map((d) => d.dbValue).join(', ')}) '
+      'ya da "heading" (0–359) verin.',
+    );
   }
-  if (errors.length != before) return null;
-  return SeedConnection(
+  final twoWay = raw['two_way'];
+  if (twoWay != null && twoWay is! bool) {
+    errors.add('$label: "two_way" true veya false olmalı.');
+  } else if (twoWay == true && raw['heading'] == null) {
+    errors.add(
+      '$label: "two_way" yalnızca "heading" ile kullanılabilir (ters yönün '
+      'dönüşü "direction" ile hesaplanamaz).',
+    );
+  }
+  if (errors.length != before) return const [];
+  final meters = (distance as num).toDouble();
+  final forward = SeedConnection(
     fromKey: from!,
     toKey: to!,
-    distanceMeters: (distance as num).toDouble(),
-    direction: direction!,
+    distanceMeters: meters,
+    direction: direction ?? TurnDirection.forward,
+    heading: heading,
   );
+  if (twoWay != true) return [forward];
+  return [
+    forward,
+    SeedConnection(
+      fromKey: to,
+      toKey: from,
+      distanceMeters: meters,
+      direction: TurnDirection.forward,
+      heading: (heading! + 180) % 360,
+    ),
+  ];
 }
 
 /// [applyFieldSeed] sonucunun özeti.
@@ -478,6 +688,18 @@ class FieldSeedReport {
   final int connectionsUpdated;
   final int connectionsUnchanged;
 
+  /// Dosyanın önceki sürümünden kalıp silinen etiketsiz ara noktalar.
+  final int nodesDeleted;
+
+  /// Dosyadaki noktalara bağlı olup dosyada artık bulunmayan bağlantılar.
+  final int connectionsDeleted;
+
+  /// Etiket konulacak (ara nokta olmayan) ve UID'si bağlı nokta sayısı.
+  final int taggedNodes;
+
+  /// Etiket konulacak ama UID'si henüz bağlanmamış noktalar: "P114 (MA-Z-14)".
+  final List<String> untaggedNodes;
+
   const FieldSeedReport({
     required this.lines,
     required this.nodesInserted,
@@ -486,27 +708,59 @@ class FieldSeedReport {
     required this.connectionsInserted,
     required this.connectionsUpdated,
     required this.connectionsUnchanged,
+    this.nodesDeleted = 0,
+    this.connectionsDeleted = 0,
+    this.taggedNodes = 0,
+    this.untaggedNodes = const [],
   });
 
   /// Veritabanında hiçbir şey değişmediyse `true`.
   bool get unchanged =>
-      nodesInserted + nodesUpdated + connectionsInserted + connectionsUpdated ==
+      nodesInserted +
+          nodesUpdated +
+          nodesDeleted +
+          connectionsInserted +
+          connectionsUpdated +
+          connectionsDeleted ==
       0;
 
   String get summary =>
       'Noktalar: $nodesInserted eklendi, $nodesUpdated güncellendi, '
-      '$nodesUnchanged aynı. Bağlantılar: $connectionsInserted eklendi, '
-      '$connectionsUpdated güncellendi, $connectionsUnchanged aynı.';
+      '$nodesUnchanged aynı${nodesDeleted > 0 ? ', $nodesDeleted silindi' : ''}. '
+      'Bağlantılar: $connectionsInserted eklendi, '
+      '$connectionsUpdated güncellendi, $connectionsUnchanged aynı'
+      '${connectionsDeleted > 0 ? ', $connectionsDeleted silindi' : ''}.';
+
+  /// Etiket eşleştirme durumu; bekleyen yoksa `null`.
+  String? get tagSummary => untaggedNodes.isEmpty
+      ? null
+      : 'Etiketi bağlı: $taggedNodes/${taggedNodes + untaggedNodes.length}. '
+            'Bekleyen: ${untaggedNodes.join(', ')}.';
 }
+
+String _tagLabel(SeedNode n) => n.nfcUid != null
+    ? 'UID: ${n.nfcUid}'
+    : n.kind == NodeKind.waypoint
+    ? 'etiketsiz ara nokta'
+    : 'etiket bağlı değil';
 
 /// [seed]'i veritabanına yazar; aynı veriyi tekrar yazmak kayıt çoğaltmaz.
 ///
-/// - Nokta NFC UID ile aranır. Yoksa eklenir; varsa adı (çok noktalı
-///   biçimde ayrıca kat, kapı numarası ve varış notu) güncellenir.
-/// - Dosyada olmayan bir nokta aynı adı farklı UID ile taşıyorsa hata
-///   verilir (sesli hedef belirsiz kalırdı); o kayda dokunulmaz.
-/// - Yalnızca dosyada yazan yönlü bağlantılar eklenir/güncellenir; ters
-///   yön kendiliğinden oluşturulmaz.
+/// - Çok noktalı dosyada nokta `key` ile (`node_key`) tanınır. Anahtarı
+///   olmayan eski bir kayıt aynı UID'yi taşıyorsa o kayıt benimsenir.
+///   Dosya doğrudur: kat, tür, yön ve UID dahil tüm alanlar dosyadaki
+///   değere çekilir; dosyada UID yoksa bağ kaldırılır.
+/// - Çok noktalı dosya, kendi noktalarına dokunan bağlantıların da tek
+///   kaynağıdır: dosyadan çıkarılan bağlantılar ve dosyanın önceki
+///   sürümünden kalan etiketsiz ara noktalar silinir (grafik değişince eski
+///   kısayollar telefonda kalmaz). Etiketli noktalar ve UID bağları silinmez.
+/// - Eski iki noktalı yöntemde nokta UID ile tanınır ve yalnızca ad yönetilir.
+/// - Bir UID, dosyadaki noktalar arasında yer değiştirebilir (önce eski
+///   bağlar boşaltılır). Dosyada olmayan bir kayda bağlı UID'yi başka
+///   noktaya vermek hatadır; aynı etiket iki noktayı göstermez.
+/// - Dosyada olmayan bir nokta aynı adı taşıyorsa hata verilir (sesli
+///   hedef belirsiz kalırdı); o kayda dokunulmaz.
+/// - Yalnızca dosyada yazan yönlü bağlantılar eklenir/güncellenir.
 /// - İlgisiz nokta ve bağlantılar değiştirilmez, hiçbir kayıt silinmez.
 ///
 /// Atomik olması için [loadFieldSeed] üzerinden (transaction içinde)
@@ -516,18 +770,75 @@ Future<FieldSeedReport> applyFieldSeed(
   FieldSeed seed,
 ) async {
   final rows = await db.query(DBConstants.nodeTable);
-  final fileUids = {for (final n in seed.nodes) n.nfcUid};
 
+  // 1) Dosyadaki noktaları var olan kayıtlarla eşleştir.
+  final matched = <String, Map<String, Object?>>{};
+  for (final node in seed.nodes) {
+    final Map<String, Object?>? row;
+    if (node.hasDetails) {
+      row =
+          rows.where((r) => r[DBConstants.nodeKey] == node.key).firstOrNull ??
+          (node.nfcUid == null
+              ? null
+              : rows
+                    .where(
+                      (r) =>
+                          r[DBConstants.nodeKey] == null &&
+                          r[DBConstants.nodeNfcId] == node.nfcUid,
+                    )
+                    .firstOrNull);
+    } else {
+      row = rows
+          .where((r) => r[DBConstants.nodeNfcId] == node.nfcUid)
+          .firstOrNull;
+    }
+    if (row != null) matched[node.key] = row;
+  }
+
+  // 1b) Dosyanın önceki sürümünden kalan ara noktalar: anahtarlı, dosyada
+  // olmayan ve yalnızca dosyadaki noktalara (doğrudan ya da başka eski ara
+  // noktalar üzerinden) bağlı ya da hiç bağlantısı olmayan waypoint'ler.
+  final fileNodeIds = {
+    for (final node in seed.nodes.where((n) => n.hasDetails))
+      if (matched[node.key] case final row?) row[DBConstants.nodeId] as int,
+  };
+  final stale = seed.nodes.any((n) => n.hasDetails)
+      ? _staleWaypoints(
+          rows: rows,
+          fileKeys: {for (final n in seed.nodes) n.key},
+          fileNodeIds: fileNodeIds,
+          connections: await db.query(DBConstants.connectionTable),
+        )
+      : const <int, Map<String, Object?>>{};
+
+  // 2) Dosya dışındaki kayıtlarla ad ve UID çakışması.
+  final matchedIds = {for (final r in matched.values) r[DBConstants.nodeId]};
+  final others = rows.where(
+    (r) =>
+        !matchedIds.contains(r[DBConstants.nodeId]) &&
+        !stale.containsKey(r[DBConstants.nodeId]),
+  );
   final conflicts = <String>[];
   for (final node in seed.nodes) {
-    for (final row in rows) {
-      final otherUid = row[DBConstants.nodeNfcId] as String;
+    for (final row in others) {
+      final otherUid = row[DBConstants.nodeNfcId] as String?;
       final otherName = row[DBConstants.nodeName] as String;
-      if (!fileUids.contains(otherUid) &&
-          normalizePlaceName(otherName) == normalizePlaceName(node.name)) {
+      final otherId = row[DBConstants.nodeId];
+      if (normalizePlaceName(otherName) == normalizePlaceName(node.name)) {
         conflicts.add(
-          '"${node.name}" adı zaten başka bir etikete kayıtlı '
-          '(UID: $otherUid, node_id: ${row[DBConstants.nodeId]}).',
+          otherUid != null
+              ? '"${node.name}" adı zaten başka bir etikete kayıtlı '
+                    '(UID: $otherUid, node_id: $otherId).'
+              : '"${node.name}" adı zaten başka bir noktaya kayıtlı '
+                    '(anahtar: ${row[DBConstants.nodeKey]}, node_id: $otherId).',
+        );
+      }
+      if (node.nfcUid != null && otherUid == node.nfcUid) {
+        conflicts.add(
+          '"${node.nfcUid}" etiketi zaten dosyada olmayan "$otherName" '
+          'noktasına kayıtlı (node_id: $otherId). Aynı etiket iki noktaya '
+          'bağlanamaz; "${node.key}" yüklenmedi. Eski kaydı silmek için '
+          'uygulama verisini temizleyin (docs/pilot_a_blok.md).',
         );
       }
     }
@@ -535,6 +846,41 @@ Future<FieldSeedReport> applyFieldSeed(
   if (conflicts.isNotEmpty) throw FieldSeedException(conflicts);
 
   final lines = <String>[];
+  var connectionsDeleted = 0;
+  for (final MapEntry(key: id, value: row) in stale.entries) {
+    connectionsDeleted += await db.delete(
+      DBConstants.connectionTable,
+      where:
+          '${DBConstants.startNodeId} = ? OR '
+          '${DBConstants.destinationNodeId} = ?',
+      whereArgs: [id, id],
+    );
+    await db.delete(
+      DBConstants.nodeTable,
+      where: '${DBConstants.nodeId} = ?',
+      whereArgs: [id],
+    );
+    lines.add(
+      'Ara nokta silindi: "${row[DBConstants.nodeName]}" '
+      '(anahtar: ${row[DBConstants.nodeKey]}, dosyada yok).',
+    );
+  }
+
+  // 3) Yer değiştiren UID'leri önce boşalt; UNIQUE kısıtı ara adımda
+  // iki kaydın aynı UID'yi taşımasına izin vermez.
+  for (final node in seed.nodes.where((n) => n.hasDetails)) {
+    final row = matched[node.key];
+    final old = row?[DBConstants.nodeNfcId];
+    if (row == null || old == null || old == node.nfcUid) continue;
+    await db.update(
+      DBConstants.nodeTable,
+      {DBConstants.nodeNfcId: null},
+      where: '${DBConstants.nodeId} = ?',
+      whereArgs: [row[DBConstants.nodeId]],
+    );
+  }
+
+  // 4) Noktaları ekle/güncelle.
   var nodesInserted = 0, nodesUpdated = 0, nodesUnchanged = 0;
   final idsByKey = <String, int>{};
   final namesByKey = {for (final n in seed.nodes) n.key: n.name};
@@ -543,23 +889,27 @@ Future<FieldSeedReport> applyFieldSeed(
     final values = <String, Object?>{
       DBConstants.nodeName: node.name,
       if (node.hasDetails) ...{
+        DBConstants.nodeNfcId: node.nfcUid,
         DBConstants.nodeFloor: node.floor,
         DBConstants.nodeDoorNumber: node.doorNumber,
         DBConstants.nodeArrivalNote: node.arrivalNote,
+        DBConstants.nodeKey: node.key,
+        DBConstants.nodePlanCode: node.planCode,
+        DBConstants.nodeKind: node.kind?.dbValue,
+        DBConstants.nodeFacingHeading: node.facing,
+        DBConstants.nodeTransitionGroup: node.transition,
       },
     };
-    final existing = rows
-        .where((r) => r[DBConstants.nodeNfcId] == node.nfcUid)
-        .firstOrNull;
+    final existing = matched[node.key];
     if (existing == null) {
       final id = await db.insert(DBConstants.nodeTable, {
         ...values,
-        DBConstants.nodeNfcId: node.nfcUid,
+        if (!node.hasDetails) DBConstants.nodeNfcId: node.nfcUid,
       });
       idsByKey[node.key] = id;
       nodesInserted++;
       lines.add(
-        'Nokta eklendi: "${node.name}" (UID: ${node.nfcUid}, node_id: $id).',
+        'Nokta eklendi: "${node.name}" (${_tagLabel(node)}, node_id: $id).',
       );
       continue;
     }
@@ -581,7 +931,7 @@ Future<FieldSeedReport> applyFieldSeed(
     );
     nodesUpdated++;
     lines.add(
-      'Nokta güncellendi: "${node.name}" (UID: ${node.nfcUid}, '
+      'Nokta güncellendi: "${node.name}" (${_tagLabel(node)}, '
       'node_id: $id; ${changed.keys.join(', ')}).',
     );
   }
@@ -593,7 +943,8 @@ Future<FieldSeedReport> applyFieldSeed(
     final toId = idsByKey[c.toKey]!;
     final describe =
         '${namesByKey[c.fromKey]} → ${namesByKey[c.toKey]}, '
-        '${c.distanceMeters} m, ${c.direction.dbValue}';
+        '${c.distanceMeters} m, '
+        '${c.heading != null ? 'yön ${c.heading}°' : c.direction.dbValue}';
     final fromRows = await db.query(
       DBConstants.connectionTable,
       where: '${DBConstants.startNodeId} = ?',
@@ -610,13 +961,15 @@ Future<FieldSeedReport> applyFieldSeed(
           destinationNodeId: toId,
           distance: c.distanceMeters,
           direction: c.direction,
+          heading: c.heading,
         ).toMap(),
       );
       connectionsInserted++;
       lines.add('Bağlantı eklendi: $describe.');
     } else if ((existing[DBConstants.distanceMeters] as num).toDouble() ==
             c.distanceMeters &&
-        existing[DBConstants.direction] == c.direction.dbValue) {
+        existing[DBConstants.direction] == c.direction.dbValue &&
+        existing[DBConstants.heading] == c.heading) {
       connectionsUnchanged++;
     } else {
       await db.update(
@@ -624,6 +977,8 @@ Future<FieldSeedReport> applyFieldSeed(
         {
           DBConstants.distanceMeters: c.distanceMeters,
           DBConstants.direction: c.direction.dbValue,
+          if (c.heading != null || existing[DBConstants.heading] != null)
+            DBConstants.heading: c.heading,
         },
         where: '${DBConstants.connectionId} = ?',
         whereArgs: [existing[DBConstants.connectionId]],
@@ -633,6 +988,37 @@ Future<FieldSeedReport> applyFieldSeed(
     }
   }
 
+  // 5) Dosya, kendi noktalarının bağlantılarının da tek kaynağıdır: bu
+  // noktalara dokunan ama dosyada olmayan bağlantılar (ör. eski kısayollar)
+  // silinir. Eski iki noktalı yöntemde bağlantılar silinmez.
+  final ownIds = {
+    for (final n in seed.nodes.where((n) => n.hasDetails)) idsByKey[n.key]!,
+  };
+  final wanted = {
+    for (final c in seed.connections)
+      (idsByKey[c.fromKey]!, idsByKey[c.toKey]!),
+  };
+  for (final row in await db.query(DBConstants.connectionTable)) {
+    final from = row[DBConstants.startNodeId] as int;
+    final to = row[DBConstants.destinationNodeId] as int;
+    if (!(ownIds.contains(from) || ownIds.contains(to))) continue;
+    if (wanted.contains((from, to))) continue;
+    await db.delete(
+      DBConstants.connectionTable,
+      where: '${DBConstants.connectionId} = ?',
+      whereArgs: [row[DBConstants.connectionId]],
+    );
+    connectionsDeleted++;
+    lines.add(
+      'Bağlantı silindi: ${await _nodeName(db, from)} → '
+      '${await _nodeName(db, to)}, ${row[DBConstants.distanceMeters]} m '
+      '(dosyada yok).',
+    );
+  }
+
+  final taggable = seed.nodes.where(
+    (n) => n.hasDetails && n.kind != null && n.kind != NodeKind.waypoint,
+  );
   return FieldSeedReport(
     lines: lines,
     nodesInserted: nodesInserted,
@@ -641,7 +1027,83 @@ Future<FieldSeedReport> applyFieldSeed(
     connectionsInserted: connectionsInserted,
     connectionsUpdated: connectionsUpdated,
     connectionsUnchanged: connectionsUnchanged,
+    nodesDeleted: stale.length,
+    connectionsDeleted: connectionsDeleted,
+    taggedNodes: taggable.where((n) => n.nfcUid != null).length,
+    untaggedNodes: [
+      for (final n in taggable)
+        if (n.nfcUid == null)
+          n.planCode == null ? n.key : '${n.key} (${n.planCode})',
+    ],
   );
+}
+
+/// Dosyanın önceki bir sürümünden kalan etiketsiz ara noktaları bulur
+/// (node_id → satır).
+///
+/// Aday: anahtarı olan, anahtarı dosyada bulunmayan `waypoint`. Birbirine
+/// bağlı adaylar bir grup oluşturur. Grubun dışarıdaki bütün komşuları
+/// dosyadaki noktalarsa (ya da hiç komşusu yoksa) grup eskidir. Dosya dışındaki
+/// başka bir noktaya bağlı grup başka bir veriye ait olabilir; korunur.
+Map<int, Map<String, Object?>> _staleWaypoints({
+  required List<Map<String, Object?>> rows,
+  required Set<String> fileKeys,
+  required Set<int> fileNodeIds,
+  required List<Map<String, Object?>> connections,
+}) {
+  final candidates = {
+    for (final r in rows)
+      if (r[DBConstants.nodeKind] == NodeKind.waypoint.dbValue &&
+          r[DBConstants.nodeKey] != null &&
+          !fileKeys.contains(r[DBConstants.nodeKey]))
+        r[DBConstants.nodeId] as int: r,
+  };
+  final neighbors = <int, Set<int>>{};
+  for (final c in connections) {
+    final a = c[DBConstants.startNodeId] as int;
+    final b = c[DBConstants.destinationNodeId] as int;
+    (neighbors[a] ??= {}).add(b);
+    (neighbors[b] ??= {}).add(a);
+  }
+
+  final stale = <int, Map<String, Object?>>{};
+  final seen = <int>{};
+  for (final start in candidates.keys) {
+    if (!seen.add(start)) continue;
+    final group = <int>{start};
+    final pending = [start];
+    var foreign = false;
+    while (pending.isNotEmpty) {
+      for (final n in neighbors[pending.removeLast()] ?? const <int>{}) {
+        if (candidates.containsKey(n)) {
+          if (group.add(n)) {
+            seen.add(n);
+            pending.add(n);
+          }
+        } else if (!fileNodeIds.contains(n)) {
+          foreign = true;
+        }
+      }
+    }
+    if (!foreign) {
+      for (final id in group) {
+        stale[id] = candidates[id]!;
+      }
+    }
+  }
+  return stale;
+}
+
+Future<String> _nodeName(DatabaseExecutor db, int id) async {
+  final rows = await db.query(
+    DBConstants.nodeTable,
+    columns: [DBConstants.nodeName],
+    where: '${DBConstants.nodeId} = ?',
+    whereArgs: [id],
+  );
+  return rows.isEmpty
+      ? 'node_id $id'
+      : rows.single[DBConstants.nodeName]! as String;
 }
 
 /// [seed]'i tek bir transaction içinde yükler: herhangi bir adım başarısız
@@ -662,6 +1124,8 @@ Future<void> runFieldSeedInDebug(Database db) async {
       debugPrint('[SAHA] $line');
     }
     debugPrint('[SAHA] ${report.summary}');
+    final tags = report.tagSummary;
+    if (tags != null) debugPrint('[SAHA] $tags');
   } on FieldSeedException catch (e) {
     debugPrint('[SAHA] Veri yüklenmedi.');
     for (final error in e.errors) {

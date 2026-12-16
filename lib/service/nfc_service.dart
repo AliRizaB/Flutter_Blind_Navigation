@@ -95,17 +95,23 @@ class NfcService extends GetxService with WidgetsBindingObserver {
         },
         onDiscovered: (NfcTag tag) async {
           final id = _extractTagId(tag);
-          if (id != null && id.isNotEmpty) {
-            lastTagId.value = id;
-            loggingMessage.value = 'Okunan Etiket: $id';
-            onTagDiscovered?.call(id);
-          }
+          if (id != null) handleTagId(id);
         },
       );
     } catch (e) {
       isScanning.value = false;
       loggingMessage.value = 'NFC oturumu başlatılamadı: $e';
     }
+  }
+
+  /// Okunan etiketi yayınlar. Aynı etiket art arda okunsa da yayınlanır
+  /// (`trigger`): kullanıcı etiketi tekrar okutunca konum yeniden doğrulanır
+  /// ve talimat yeniden verilir (ör. kat değişmeden aynı geçiş etiketi).
+  void handleTagId(String id) {
+    if (id.isEmpty) return;
+    lastTagId.trigger(id);
+    loggingMessage.value = 'Okunan Etiket: $id';
+    onTagDiscovered?.call(id);
   }
 
   Future<void> _stopInternal() async {

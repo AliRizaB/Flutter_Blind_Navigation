@@ -31,7 +31,15 @@ class NodeConnections {
   final int startNodeId;
   final int destinationNodeId;
   final double distance;
+
+  /// Başlangıç noktasında yapılacak hareket. [heading] verilmiş yatay
+  /// bağlantılarda kullanılmaz (dönüş, ardışık yönlerden hesaplanır);
+  /// geriye dönük uyum için `forward` saklanır.
   final TurnDirection direction;
+
+  /// Bağlantı boyunca yürüme yönü, plan derecesi: 0 planın üstü, 90 sağı,
+  /// 180 altı, 270 solu. Eski verilerde `null`.
+  final int? heading;
 
   NodeConnections({
     this.id,
@@ -39,6 +47,7 @@ class NodeConnections {
     required this.destinationNodeId,
     required this.distance,
     required this.direction,
+    this.heading,
   });
 
   factory NodeConnections.fromMap(Map<String, dynamic> map) {
@@ -47,7 +56,8 @@ class NodeConnections {
       startNodeId: map[DBConstants.startNodeId] as int,
       destinationNodeId: map[DBConstants.destinationNodeId] as int,
       distance: (map[DBConstants.distanceMeters] as num).toDouble(),
-      direction: TurnDirection.fromDb(map[DBConstants.direction] as String) ,
+      direction: TurnDirection.fromDb(map[DBConstants.direction] as String),
+      heading: map[DBConstants.heading] as int?,
     );
   }
 
@@ -58,6 +68,7 @@ class NodeConnections {
       DBConstants.destinationNodeId: destinationNodeId,
       DBConstants.distanceMeters: distance,
       DBConstants.direction: direction.toDb(),
+      if (heading != null) DBConstants.heading: heading,
     };
   }
 }

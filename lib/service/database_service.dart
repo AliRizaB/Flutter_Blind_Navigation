@@ -11,6 +11,11 @@ abstract class DBConstants {
   static const String nodeArrivalNote = 'arrival_note';
   static const String nodeFloor = 'floor';
   static const String nodeDoorNumber = 'door_number';
+  static const String nodeKey = 'node_key';
+  static const String nodePlanCode = 'plan_code';
+  static const String nodeKind = 'node_kind';
+  static const String nodeFacingHeading = 'facing_heading';
+  static const String nodeTransitionGroup = 'transition_group';
 
   // NodeConnections table
   static const String connectionTable = 'node_connections';
@@ -19,6 +24,7 @@ abstract class DBConstants {
   static const String destinationNodeId = 'destination_node_id';
   static const String distanceMeters = 'distance_meters';
   static const String direction = 'direction';
+  static const String heading = 'heading';
 }
 
 class DatabaseService extends GetxService {
@@ -28,7 +34,11 @@ class DatabaseService extends GetxService {
   ///   `nodes.arrival_note` yoktu, sonradan `_onCreate`'e eklendi.
   /// - 2: `nodes` tablosuna `floor` (kat, zemin = 0) ve `door_number`
   ///   (kapı numarası, metin) eklendi; eksikse `arrival_note` eklenir.
-  static const int schemaVersion = 2;
+  /// - 3: `node_nfc_id` boş olabilir (etiketi henüz bağlanmamış nokta veya
+  ///   etiketsiz ara nokta). `nodes` tablosuna `node_key`, `plan_code`,
+  ///   `node_kind`, `facing_heading`, `transition_group`;
+  ///   `node_connections` tablosuna `heading` eklendi.
+  static const int schemaVersion = 3;
 
   static Database? _db;
 
@@ -50,6 +60,7 @@ class DatabaseService extends GetxService {
       onConfigure: options.onConfigure,
       onCreate: options.onCreate,
       onUpgrade: options.onUpgrade,
+      onOpen: options.onOpen,
     );
 
     return database;
@@ -57,24 +68,56 @@ class DatabaseService extends GetxService {
 
   /// Uygulamanın ve testlerin kullandığı açılış ayarları: sürüm, yabancı
   /// anahtarlar, oluşturma ve geçiş.
+  ///
+  /// Yabancı anahtarlar `onOpen`'da açılır: sürüm 3 geçişi `nodes` tablosunu
+  /// yeniden kurar ve bu sırada açık olurlarsa eski tabloyu silmek bağlı
+  /// tüm bağlantıları da silerdi. `PRAGMA foreign_keys` transaction içinde
+  /// değiştirilemediği için geçişten önce kapalı tutulur.
   static OpenDatabaseOptions openOptions() => OpenDatabaseOptions(
     version: schemaVersion,
     onConfigure: (db) async {
-      await db.execute('PRAGMA foreign_keys = ON');
+      await db.execute('PRAGMA foreign_keys = OFF');
     },
     onCreate: _onCreate,
     onUpgrade: _onUpgrade,
+    onOpen: (db) async {
+      await db.execute('PRAGMA foreign_keys = ON');
+    },
   );
 
-  static Future<void> _onCreate(Database db, int version) async {
-    await db.execute('''CREATE TABLE ${DBConstants.nodeTable} (
+  /// `nodes` tablosunun güncel tanımı. [table] yeniden kurulumda geçici adı
+  /// vermek için kullanılır.
+  static String _nodesTableSql(String table) =>
+      '''CREATE TABLE $table (
         ${DBConstants.nodeId} INTEGER PRIMARY KEY AUTOINCREMENT,
         ${DBConstants.nodeName} TEXT NOT NULL,
-        ${DBConstants.nodeNfcId} TEXT UNIQUE NOT NULL,
+        ${DBConstants.nodeNfcId} TEXT UNIQUE,
         ${DBConstants.nodeArrivalNote} TEXT,
         ${DBConstants.nodeFloor} INTEGER,
-        ${DBConstants.nodeDoorNumber} TEXT
-      )''');
+        ${DBConstants.nodeDoorNumber} TEXT,
+        ${DBConstants.nodeKey} TEXT UNIQUE,
+        ${DBConstants.nodePlanCode} TEXT,
+        ${DBConstants.nodeKind} TEXT CHECK (${DBConstants.nodeKind} in (
+          'room', 'entrance', 'elevator', 'stairs', 'waypoint'
+        )),
+        ${DBConstants.nodeFacingHeading} INTEGER CHECK (
+          ${DBConstants.nodeFacingHeading} BETWEEN 0 AND 359
+        ),
+        ${DBConstants.nodeTransitionGroup} TEXT,
+        CHECK (${DBConstants.nodeKind} IS NOT 'waypoint'
+          OR ${DBConstants.nodeNfcId} IS NULL)
+      )''';
+
+  static const _headingColumnSql =
+      '${DBConstants.heading} INTEGER CHECK '
+      '(${DBConstants.heading} BETWEEN 0 AND 359)';
+
+  static const _nodesNfcIndexSql =
+      'CREATE INDEX idx_nodes_nfc ON ${DBConstants.nodeTable} '
+      '(${DBConstants.nodeNfcId})';
+
+  static Future<void> _onCreate(Database db, int version) async {
+    await db.execute(_nodesTableSql(DBConstants.nodeTable));
 
     await db.execute('''
       CREATE TABLE ${DBConstants.connectionTable} (
@@ -83,20 +126,19 @@ class DatabaseService extends GetxService {
         ${DBConstants.destinationNodeId} INTEGER NOT NULL,
         ${DBConstants.distanceMeters} REAL NOT NULL CHECK (${DBConstants.distanceMeters} > 0),
         ${DBConstants.direction} TEXT NOT NULL CHECK (${DBConstants.direction} in (
-          'left', 'right', 
+          'left', 'right',
           'forward', 'backward',
           'up_stairs', 'down_stairs',
           'up_elevator', 'down_elevator'
         )),
+        $_headingColumnSql,
 
         FOREIGN KEY(${DBConstants.startNodeId}) REFERENCES ${DBConstants.nodeTable} (${DBConstants.nodeId}) ON DELETE CASCADE,
         FOREIGN KEY(${DBConstants.destinationNodeId}) REFERENCES ${DBConstants.nodeTable} (${DBConstants.nodeId}) ON DELETE CASCADE
       )
 ''');
     // For faster look-ups Index tables are created
-    await db.execute(
-      'CREATE INDEX idx_nodes_nfc ON ${DBConstants.nodeTable} (${DBConstants.nodeNfcId})',
-    );
+    await db.execute(_nodesNfcIndexSql);
 
     await db.execute(
       'CREATE INDEX idx_conn_start ON ${DBConstants.connectionTable} (${DBConstants.startNodeId})',
@@ -111,6 +153,7 @@ class DatabaseService extends GetxService {
     int newVersion,
   ) async {
     if (oldVersion < 2) await _addMissingNodeColumns(db);
+    if (oldVersion < 3) await _upgradeToV3(db);
   }
 
   /// `nodes` tablosuna eksik sütunları ekler. Sürüm 1 iki farklı biçimde
@@ -134,5 +177,41 @@ class DatabaseService extends GetxService {
     }
   }
 
-  // TODO: QUERYYING Add Here or Make a special Repository
+  /// `node_nfc_id`'nin `NOT NULL` kısıtı SQLite'ta `ALTER TABLE` ile
+  /// kaldırılamaz; tablo SQLite'ın önerdiği yolla yeniden kurulur: yeni
+  /// tablo, satırları aynı `node_id` ile kopyalama, eskisini silme, yeniden
+  /// adlandırma. Yabancı anahtarlar bu sırada kapalıdır ([openOptions]);
+  /// `node_connections` satırları aynı kimliklere bağlı kalır ve sonunda
+  /// `foreign_key_check` ile doğrulanır.
+  static Future<void> _upgradeToV3(DatabaseExecutor db) async {
+    const temp = 'nodes_v3';
+    const copied = [
+      DBConstants.nodeId,
+      DBConstants.nodeName,
+      DBConstants.nodeNfcId,
+      DBConstants.nodeArrivalNote,
+      DBConstants.nodeFloor,
+      DBConstants.nodeDoorNumber,
+    ];
+    final columns = copied.join(', ');
+    await db.execute(_nodesTableSql(temp));
+    await db.execute(
+      'INSERT INTO $temp ($columns) '
+      'SELECT $columns FROM ${DBConstants.nodeTable}',
+    );
+    await db.execute('DROP TABLE ${DBConstants.nodeTable}');
+    await db.execute('ALTER TABLE $temp RENAME TO ${DBConstants.nodeTable}');
+    await db.execute(_nodesNfcIndexSql);
+
+    await db.execute(
+      'ALTER TABLE ${DBConstants.connectionTable} ADD COLUMN $_headingColumnSql',
+    );
+
+    final broken = await db.rawQuery('PRAGMA foreign_key_check');
+    if (broken.isNotEmpty) {
+      throw StateError(
+        'Sürüm 3 geçişi sonrası yabancı anahtar hatası: $broken',
+      );
+    }
+  }
 }
