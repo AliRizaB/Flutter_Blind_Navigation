@@ -1152,11 +1152,16 @@ Future<String> _nodeName(DatabaseExecutor db, int id) async {
 Future<FieldSeedReport> loadFieldSeed(Database db, FieldSeed seed) =>
     db.transaction((txn) => applyFieldSeed(txn, seed));
 
-/// Yalnızca debug sürümünde: `--dart-define-from-file` ile saha verisi
-/// verildiyse veritabanına yükler ve sonucu `[SAHA]` önekiyle günlüğe
-/// yazar. Hata uygulamayı durdurmaz.
+/// Release derlemesinde saha verisini yüklemek için açık izin:
+/// `--dart-define=FIELD_SEED_RELEASE=true`. Verilmezse release sürümü seed
+/// define'ı olsa bile hiçbir şey yüklemez (test verisi kazara dağıtılmasın).
+const fieldSeedInRelease = bool.fromEnvironment('FIELD_SEED_RELEASE');
+
+/// Debug sürümünde (veya release'te [fieldSeedInRelease] ile):
+/// `--dart-define-from-file` ile saha verisi verildiyse veritabanına yükler
+/// ve sonucu `[SAHA]` önekiyle günlüğe yazar. Hata uygulamayı durdurmaz.
 Future<void> runFieldSeedInDebug(Database db) async {
-  if (!kDebugMode) return;
+  if (!kDebugMode && !fieldSeedInRelease) return;
   try {
     final seed = FieldSeed.fromEnvironment();
     if (seed == null) return;

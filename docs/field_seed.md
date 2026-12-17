@@ -101,6 +101,20 @@ Hata varsa `[SAHA] HATA: ...` satırları neyin yanlış olduğunu söyler ve hi
 Değerler derleme sırasında gömülür: dosyayı değiştirdikten sonra 2. ve 3.
 adımları yeniden çalıştırın (hot reload/restart yetmez).
 
+## Veriyle release APK
+
+Release sürümü seed'i normalde yok sayar. Veriyi içeren bir APK için açık
+izin verin (örn. telefona kurulacak deneme APK'sı):
+
+```cmd
+dart run toolield_seed_define.dart toolield_seed.json
+flutter build apk --split-per-abi --dart-define-from-file=buildield_seed.define.json --dart-define=FIELD_SEED_RELEASE=true
+```
+
+APK ilk açılışta veriyi veritabanına yükler (sonraki açılışlarda değişiklik
+yoksa "aynı" sayılır). APK etiket UID'lerini içerir; yalnızca ekip içinde
+paylaşın.
+
 ## Neden ara adım (`field_seed_define.dart`)?
 
 Flutter, `--dart-define-from-file` dosyasındaki her değeri `anahtar=değer`
