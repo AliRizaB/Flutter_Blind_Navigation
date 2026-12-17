@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 
 import 'package:flutter_blind_navigation/model/navigation_node.dart';
 import 'package:flutter_blind_navigation/modules/home/home_controller.dart';
+import 'package:flutter_blind_navigation/modules/home/place_picker_page.dart';
 import 'package:flutter_blind_navigation/modules/test_page/basic_test_page.dart';
 import 'package:flutter_blind_navigation/routing/destination_matcher.dart';
 import 'package:flutter_blind_navigation/routing/floor_transition.dart';
@@ -132,75 +133,81 @@ class _Header extends StatelessWidget {
   }
 }
 
-/// Hedef/konum seçimi henüz bağlı değil; kart bunu açıkça söyler ve
-/// devre dışı bir düğme olarak duyurulur.
-class _ManualLocationCard extends StatelessWidget {
+/// Mikrofon kullanmadan hedef seçimi: dokununca kayıtlı yerlerin listesi
+/// açılır ([PlacePickerPage]); seçilen yere rota hesaplanır.
+class _ManualLocationCard extends GetView<HomeController> {
   const _ManualLocationCard();
+
+  Future<void> _open(BuildContext context) async {
+    final node = await Navigator.of(context).push<NavigationNode>(
+      MaterialPageRoute(builder: (_) => const PlacePickerPage()),
+    );
+    if (node != null) await controller.selectDestination(node);
+  }
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return Semantics(
+      container: true,
       button: true,
-      enabled: false,
+      enabled: true,
+      focusable: true,
       label: 'Manuel Konum Seç',
-      hint: 'Henüz kullanılamıyor. Bu özellik sonraki sürümde eklenecek.',
+      hint:
+          'Dokunun. Kayıtlı yerlerin listesi açılır; gitmek istediğiniz yeri '
+          'seçin.',
       excludeSemantics: true,
+      onTap: () => _open(context),
       child: Card(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 72),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AppColors.background,
-                    borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => _open(context),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 72),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.list_alt_outlined,
+                      color: AppColors.petrol,
+                    ),
                   ),
-                  child: const Icon(
-                    Icons.keyboard_alt_outlined,
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Manuel Konum Seç',
+                          style: text.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Gitmek istediğiniz yeri listeden seçin',
+                          style: text.bodyMedium?.copyWith(
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(
+                    Icons.chevron_right,
                     color: AppColors.textSecondary,
                   ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Manuel Konum Seç',
-                        style: text.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.schedule,
-                            size: 18,
-                            color: AppColors.warning,
-                          ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              'Henüz kullanılamıyor',
-                              style: text.bodyMedium?.copyWith(
-                                color: AppColors.warning,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const Icon(Icons.lock_outline, color: AppColors.textSecondary),
-              ],
+                ],
+              ),
             ),
           ),
         ),

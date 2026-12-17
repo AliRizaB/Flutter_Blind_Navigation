@@ -58,6 +58,13 @@ void main() {
     await tester.tap(find.widgetWithText(ElevatedButton, 'Gönder'));
     await tester.pumpAndSettle();
 
+    // Sesle gelen hedef gibi önce onay sorulur.
+    expect(
+      find.textContaining('Onay bekleyen hedef: Kütüphane'),
+      findsOneWidget,
+    );
+    await tapCommand(tester, 'Evet');
+
     expect(find.textContaining('Hedef: Kütüphane'), findsOneWidget);
     expect(find.textContaining('Talimat: 1 / 2'), findsOneWidget);
 

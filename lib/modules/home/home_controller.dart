@@ -165,8 +165,12 @@ abstract class RouteMessages {
       'Hedef: ${spokenPlaceName(name)}. $via noktasına kalan yol $distance; '
       'orada kat değiştireceksiniz.';
 
+  /// Sesle söylenen hedefin onay sorusu: "104 numaralı odaya gitmek
+  /// istiyorsunuz, değil mi? Evet veya hayır deyin."
   static String confirm(String name) =>
-      'Hedef: ${spokenPlaceName(name)}. Doğru mu? Evet veya hayır deyin.';
+      '${destinationPhrase(name)} gitmek istiyorsunuz, değil mi? '
+      'Evet veya hayır deyin.';
+  static const placesError = 'Kayıtlı yerler veritabanından okunamadı.';
   static String alreadyThere(String name) =>
       'Zaten hedeftesiniz: ${spokenPlaceName(name)}.';
   static String arrived(String name, [DoorSide? door]) =>
@@ -191,6 +195,44 @@ abstract class RouteMessages {
 /// Bir rota hesaplamasının sonucu. [lines] ekranda gösterilir (tüm
 /// adımlar), [spoken] seslendirilir (bir sonraki etiketli noktaya kadarki
 /// adımlar).
+/// "104" → "104 numaralı odaya", "P104" → "P104 numaralı odaya", diğer
+/// adlar → "Toplantı Odası 1 hedefine". Türkçe yönelme eki ada göre
+/// değiştiği için oda dışındaki adlarda ek "hedef" sözcüğüne verilir.
+String destinationPhrase(String name) {
+  final trimmed = name.trim();
+  return _roomCode.hasMatch(trimmed)
+      ? '$trimmed numaralı odaya'
+      : '${spokenPlaceName(trimmed)} hedefine';
+}
+
+final _roomCode = RegExp(r'^[A-Za-zÇĞİÖŞÜçğıöşü]?\s?\d+[A-Za-z]?$');
+
+/// Manuel listede sıra: kat (kat bilgisi olmayanlar sonda), sonra ad;
+/// adlardaki sayılar sayı olarak karşılaştırılır (P104 < P114 < P1000).
+int comparePlaces(NavigationNode a, NavigationNode b) {
+  final floor = (a.floor ?? 1 << 20).compareTo(b.floor ?? 1 << 20);
+  if (floor != 0) return floor;
+  return _naturalCompare(
+    normalizePlaceName(a.name),
+    normalizePlaceName(b.name),
+  );
+}
+
+int _naturalCompare(String a, String b) {
+  final parts = RegExp(r'\d+|\D+');
+  final pa = parts.allMatches(a).map((m) => m[0]!).toList();
+  final pb = parts.allMatches(b).map((m) => m[0]!).toList();
+  for (var i = 0; i < pa.length && i < pb.length; i++) {
+    final na = int.tryParse(pa[i]);
+    final nb = int.tryParse(pb[i]);
+    final c = na != null && nb != null
+        ? na.compareTo(nb)
+        : pa[i].compareTo(pb[i]);
+    if (c != 0) return c;
+  }
+  return pa.length.compareTo(pb.length);
+}
+
 class _RouteOutcome {
   final RouteStatus status;
   final List<String> lines;
@@ -330,7 +372,7 @@ class HomeController extends GetxController with WidgetsBindingObserver {
   int? _cardStep;
   int? _stepIndex;
 
-  /// Kısmi eşleşen ve onay bekleyen hedef.
+  /// Sesle söylenen ve onay ("evet"/"hayır") bekleyen hedef.
   NavigationNode? _pendingConfirm;
 
   /// Son söylenen herhangi bir şey (konum, komut cevabı...).
@@ -889,12 +931,13 @@ class HomeController extends GetxController with WidgetsBindingObserver {
   }
 
   /// Doğrulanmış NFC başlangıcından [destinationText] ile söylenen yere
-  /// rota hesaplar. Ad kısmi eşleştiyse önce "Hedef: X. Doğru mu?" diye
-  /// sorar ve cevabı dinler. Asansör/merdiven seçimi bekleniyorsa ve cümle
-  /// bir seçimse ("asansör", "merdivenden") o seçenek kullanılır.
+  /// rota hesaplar. Anlaşılan hedef her zaman önce sorulur ("104 numaralı
+  /// odaya gitmek istiyorsunuz, değil mi?") ve cevap dinlenir; rota "evet"
+  /// denince hesaplanır. Asansör/merdiven seçimi bekleniyorsa ve cümle bir
+  /// seçimse ("asansör", "merdivenden") o seçenek kullanılır.
   ///
-  /// Sesli hedefin tek giriş noktasıdır; ileride manuel hedef seçimi de
-  /// aynı fonksiyonu çağırmalıdır.
+  /// Sesli hedefin giriş noktasıdır. Listeden seçilen hedef
+  /// [selectDestination] ile gelir ve onay sorulmaz.
   Future<void> requestRouteTo(String destinationText) async {
     final choice =
         matchTransitionChoice(destinationText, transitionOptions) ??
@@ -951,16 +994,49 @@ class HomeController extends GetxController with WidgetsBindingObserver {
         await _publish(request, RouteStatus.alreadyThere, [
           RouteMessages.alreadyThere(node.name),
         ]);
-      case DestinationFound(:final node, exact: false):
-        // Yanlış duyma olabilir ("toplantımız" → Toplantı Odası 1).
+      case DestinationFound(:final node):
+        // Ses yanlış duyulmuş olabilir ("toplantımız" → Toplantı Odası 1,
+        // "104" → "114"): rota, kullanıcı anlaşılan hedefi onaylayınca
+        // hesaplanır.
         _pendingConfirm = node;
         final question = RouteMessages.confirm(node.name);
         routeStatus.value = RouteStatus.confirming;
         routeLines.assignAll([question]);
         await _askAndListen(request, question);
-      case DestinationFound(:final node):
-        await _routeTo(node, request: request);
     }
+  }
+
+  /// Manuel hedef listesi: veritabanındaki kayıtlı yerler (etiketsiz ara
+  /// noktalar hariç), kata ve ada göre sıralı. Her çağrıda veritabanından
+  /// okunur; saha verisiyle eklenen yeni yerler listeye kendiliğinden
+  /// girer.
+  Future<List<NavigationNode>> selectablePlaces() async {
+    final places = [
+      for (final n in await _repository().findAll())
+        if (!n.isWaypoint) n,
+    ];
+    places.sort(comparePlaces);
+    return places;
+  }
+
+  /// Listeden seçilen hedefe rota hesaplar. Kullanıcı hedefi açıkça seçtiği
+  /// için onay sorulmaz. Dinleme sürüyorsa durdurulur.
+  Future<void> selectDestination(NavigationNode node) async {
+    final request = ++_routeRequest;
+    _pendingConfirm = null;
+    routeLines.clear();
+    _clearNavigation();
+    try {
+      if (_stt.isListening.value) await _stt.stopListening();
+    } catch (_) {}
+    final startId = currentNode.value?.id;
+    if (locationStatus.value == LocationStatus.verified && node.id == startId) {
+      await _publish(request, RouteStatus.alreadyThere, [
+        RouteMessages.alreadyThere(node.name),
+      ]);
+      return;
+    }
+    await _routeTo(node, request: request);
   }
 
   /// Seçim yapılmış bir kat değişimi yolculuğunda "merdiven"/"asansör"

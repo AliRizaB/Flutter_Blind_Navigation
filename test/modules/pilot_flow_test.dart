@@ -82,6 +82,14 @@ void main() {
     await settle();
   }
 
+  /// Hedefi söyler, onay sorusunun geldiğini doğrular ve "evet" der. Onay
+  /// sorusunun kendisi "hedef onayı" grubunda test edilir.
+  Future<void> goTo(String text) async {
+    await say(text);
+    expect(controller.routeStatus.value, RouteStatus.confirming);
+    await say('evet');
+  }
+
   RouteStatus status() => controller.routeStatus.value;
   List<String> lines() => controller.routeLines.toList();
   String? target() => controller.destination.value?.name;
@@ -93,7 +101,7 @@ void main() {
       'iki seçenek sunulur; asansörle çıkış, aynı kat etiketi katı değiştirmez, hedef korunur',
       () async {
         await scan('Z_SAG_GIRIS');
-        await say('P214');
+        await goTo('P214');
 
         expect(status(), RouteStatus.chooseTransition);
         expect(lines(), [
@@ -153,7 +161,7 @@ void main() {
 
     test('merdivenle çıkış (düğmeyle seçim)', () async {
       await scan('Z_SAG_GIRIS');
-      await say('P214 odasına gitmek istiyorum');
+      await goTo('P214 odasına gitmek istiyorum');
       final stairs = controller.transitionOptions.firstWhere(
         (o) => o.label == 'Merdiven',
       );
@@ -191,7 +199,7 @@ void main() {
       'asansör seçilip merdivenden çıkılırsa rota sahanlıktan yeniden hesaplanır',
       () async {
         await scan('Z_SAG_GIRIS');
-        await say('P214');
+        await goTo('P214');
         await say('asansörle');
         await scan('Z_SAG_ASANSOR');
         expect(status(), RouteStatus.changeFloor);
@@ -211,7 +219,7 @@ void main() {
       'kat değişmeden aynı kattaki başka bir etiket okunursa seçilen geçişe yönlendirilir, hedef korunur',
       () async {
         await scan('Z_SAG_GIRIS');
-        await say('P214');
+        await goTo('P214');
         await say('asansör');
 
         await scan('P104');
@@ -255,7 +263,7 @@ void main() {
     test('asansör seçildikten sonra başka etiket okutulup "merdiven" '
         'denirse merdivene yönlendirilir; hedef korunur', () async {
       await scan('Z_SAG_GIRIS');
-      await say('P214');
+      await goTo('P214');
       await say('asansör');
       await scan('P104');
       expect(lines()[1], contains('Zemin kat sağ asansör noktasına'));
@@ -282,7 +290,7 @@ void main() {
 
     test('kat değişimi yokken "merdiven" bir yer adı olarak aranır', () async {
       await scan('P104');
-      await say('P114');
+      await goTo('P114');
       await say('merdiven');
       expect(status(), isNot(RouteStatus.found));
       expect(target(), isNull);
@@ -296,7 +304,7 @@ void main() {
       'kayıtsız etiketten sonra "asansör" denirse etiket istenir; hedef ve seçenekler korunur',
       () async {
         await scan('Z_SAG_GIRIS');
-        await say('P214');
+        await goTo('P214');
         nfc.reportTag('04:00:00:00:00:FF:FF'); // kayıtsız test UID'si
         await settle();
 
@@ -326,7 +334,7 @@ void main() {
       'Sağ giriş → P104: 4,5 m düz, sağa 2,5 m, sola P101–P103 kapılarından geçerek P104',
       () async {
         await scan('Z_SAG_GIRIS');
-        await say('P104');
+        await goTo('P104');
 
         expect(status(), RouteStatus.found);
         expect(
@@ -374,7 +382,7 @@ void main() {
     test('"tamam" beklenirken hiçbir şey duyulmazsa ne yapılacağı '
         'söylenir', () async {
       await scan('Z_SAG_GIRIS');
-      await say('P104');
+      await goTo('P104');
       expect(stt.isListening.value, isTrue);
 
       stt.handleStatus('done'); // Sessizlik: sonuçsuz bitti.
@@ -398,7 +406,7 @@ void main() {
         await say('pe 104');
         expect(status(), RouteStatus.alreadyThere);
 
-        await say("P114'e");
+        await goTo("P114'e");
         expect(status(), RouteStatus.found);
         expect(
           lines(),
@@ -439,7 +447,7 @@ void main() {
 
     test('etiketsiz ara noktalar sesli hedef olamaz', () async {
       await scan('P104');
-      await say('P114 kapısı');
+      await goTo('P114 kapısı');
 
       // "P114" odası seçilir, ara nokta değil.
       expect(target(), 'P114');
@@ -455,7 +463,7 @@ void main() {
 
     test('P204 → P104 merdivenle iner, zemin kattan rotaya devam eder', () async {
       await scan('P204');
-      await say('104');
+      await goTo('104');
       expect(status(), RouteStatus.chooseTransition);
       expect(
         lines().first,
@@ -509,7 +517,7 @@ void main() {
       () async {
         await register({...testUids}..remove('Z_SAG_ASANSOR'));
         await scan('Z_SAG_GIRIS');
-        await say('P214');
+        await goTo('P214');
 
         expect(status(), RouteStatus.found);
         expect(
@@ -525,7 +533,7 @@ void main() {
         'P214': testUids['P214']!,
       });
       await scan('Z_SAG_GIRIS');
-      await say('P214');
+      await goTo('P214');
 
       expect(status(), RouteStatus.noRoute);
       expect(lines(), [
@@ -542,7 +550,7 @@ void main() {
             ..remove('K1_SAG_ASANSOR'),
         );
         await scan('P104');
-        await say('P114');
+        await goTo('P114');
         expect(
           lines()[lines().length - 2],
           endsWith(
@@ -551,7 +559,7 @@ void main() {
         );
 
         await scan('Z_SAG_ASANSOR');
-        await say('P214');
+        await goTo('P214');
         await say('asansör');
         expect(status(), RouteStatus.changeFloor);
         expect(

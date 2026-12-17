@@ -58,7 +58,7 @@ void main() {
 
     expect(find.text('Dijital Kampüs Asistanı'), findsOneWidget);
     expect(find.text('Manuel Konum Seç'), findsOneWidget);
-    expect(find.text('Henüz kullanılamıyor'), findsOneWidget);
+    expect(find.text('Gitmek istediğiniz yeri listeden seçin'), findsOneWidget);
     expect(find.text('Hedefi söyle'), findsOneWidget);
     expect(find.textContaining('Basılı'), findsNothing);
     // Tarama uygulama açılınca kendiliğinden başlar.
@@ -86,10 +86,14 @@ void main() {
       tester.getSemantics(find.bySemanticsLabel('Manuel Konum Seç')),
       matchesSemantics(
         label: 'Manuel Konum Seç',
-        hint: 'Henüz kullanılamıyor. Bu özellik sonraki sürümde eklenecek.',
+        hint:
+            'Dokunun. Kayıtlı yerlerin listesi açılır; gitmek istediğiniz '
+            'yeri seçin.',
         isButton: true,
         hasEnabledState: true,
-        isEnabled: false,
+        isEnabled: true,
+        hasTapAction: true,
+        isFocusable: true,
       ),
     );
 

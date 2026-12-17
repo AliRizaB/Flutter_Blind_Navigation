@@ -85,7 +85,7 @@ void main() {
     await settle();
   }
 
-  /// Kısmi eşleşen hedefi söyler ve "Doğru mu?" sorusuna evet der.
+  /// Hedefi söyler, onay sorusunun geldiğini doğrular ve "evet" der.
   Future<void> sayAndConfirm(String text) async {
     await say(text);
     expect(controller.routeStatus.value, RouteStatus.confirming);
@@ -226,11 +226,36 @@ void main() {
     });
   });
 
-  group('kısmi eşleşmede onay', () {
-    test('tam ad söylenirse sormadan rota verilir', () async {
+  group('hedef onayı', () {
+    test('tam ad söylense de önce sorulur; rota "evet" ile başlar', () async {
       await scan(cardAUid);
       await say('Toplantı Odası 1');
+
+      expect(controller.routeStatus.value, RouteStatus.confirming);
+      expect(controller.destination.value, isNull);
+      expect(
+        lastSpoken(),
+        'Toplantı Odası 1 hedefine gitmek istiyorsunuz, değil mi? Evet veya '
+        'hayır deyin.',
+      );
+      expect(controller.routeLines, [lastSpoken()]);
+
+      await say('evet');
       expect(controller.routeStatus.value, RouteStatus.found);
+      expect(controller.destination.value?.id, roomBId);
+    });
+
+    test('oda numarası "numaralı odaya" diye tekrar edilir', () async {
+      await scan(cardAUid);
+      await say('yüz üç');
+      expect(
+        lastSpoken(),
+        '103 numaralı odaya gitmek istiyorsunuz, değil mi? Evet veya hayır '
+        'deyin.',
+      );
+      await say('hayır');
+      expect(controller.destination.value, isNull);
+      expect(controller.routeStatus.value, RouteStatus.cancelled);
     });
 
     test('yanlış duyma ("toplantımız") sorulur, cevap için mikrofon '
@@ -243,7 +268,8 @@ void main() {
       expect(controller.destination.value, isNull);
       expect(
         lastSpoken(),
-        'Hedef: Toplantı Odası 1. Doğru mu? Evet veya hayır deyin.',
+        'Toplantı Odası 1 hedefine gitmek istiyorsunuz, değil mi? Evet veya '
+        'hayır deyin.',
       );
       // Soru bittikten sonra dinleme başlar.
       expect(log.sublist(log.length - 2), ['tts.speak', 'stt.listen']);
@@ -273,7 +299,7 @@ void main() {
     test('cevap yerine başka bir yer söylenirse o işlenir', () async {
       await scan(cardAUid);
       await say('toplantımız gitmek istiyorum');
-      await say('103');
+      await sayAndConfirm('103');
       expect(controller.destination.value?.id, roomCId);
     });
 
@@ -289,7 +315,7 @@ void main() {
   group('"Tekrar et"', () {
     test('son anonsu aynen yeniden okur, rotayı değiştirmez', () async {
       await scan(cardAUid);
-      await say('103');
+      await sayAndConfirm('103');
       final route = controller.routeLines.toList();
 
       await say('Tekrar et');
@@ -304,14 +330,14 @@ void main() {
 
     test('doğal cümle: "anlamadım bir daha tekrar eder misin"', () async {
       await scan(cardAUid);
-      await say('103');
+      await sayAndConfirm('103');
       await say('anlamadım bir daha tekrar eder misin');
       expect(lastSpoken(), _spokenMulti(_aToC));
     });
 
     test('"tekrar" içeren cümle yer adı söylüyorsa o hedefe gider', () async {
       await scan(cardAUid);
-      await say('103');
+      await sayAndConfirm('103');
       await sayAndConfirm('toplantı odasına tekrar gitmek istiyorum');
       expect(controller.destination.value?.id, roomBId);
     });
@@ -325,7 +351,7 @@ void main() {
   group('yolda kart okutma', () {
     test('rota üzerindeki kart: doğru yoldasınız + kalan yol', () async {
       await scan(cardAUid);
-      await say('103');
+      await sayAndConfirm('103');
       await scan(cardBUid);
 
       expect(controller.routeStatus.value, RouteStatus.found);
@@ -341,7 +367,7 @@ void main() {
 
     test('hedef kart: varış ve kapı tarafı bildirilir, tarif biter', () async {
       await scan(cardAUid);
-      await say('103');
+      await sayAndConfirm('103');
       await scan(cardBUid);
       await scan(cardCUid);
 
@@ -380,7 +406,7 @@ void main() {
 
     test('kayıtsız kart: uyarılır, yol tarifi ve hedef korunur', () async {
       await scan(cardAUid);
-      await say('103');
+      await sayAndConfirm('103');
       final route = controller.routeLines.toList();
 
       await scan('04:FF:FF:FF');
@@ -395,7 +421,7 @@ void main() {
 
     test('yeni hedef söylenince eski hedef bırakılır', () async {
       await scan(cardAUid);
-      await say('103');
+      await sayAndConfirm('103');
       await sayAndConfirm('toplantı odası');
 
       expect(controller.destination.value?.id, roomBId);
@@ -415,7 +441,7 @@ void main() {
 
     test('"Neredeyim?" konum + hedef + sıradaki adım', () async {
       await scan(cardAUid);
-      await say('103');
+      await sayAndConfirm('103');
       await say('Ben neredeyim');
       expect(
         lastSpoken(),
@@ -429,7 +455,7 @@ void main() {
       expect(lastSpoken(), RouteMessages.noActiveRoute);
 
       await scan(cardAUid);
-      await say('103');
+      await sayAndConfirm('103');
       await scan(cardBUid);
       await say('Ne kadar kaldı?');
       expect(
@@ -449,7 +475,7 @@ void main() {
 
     test('"Tüm yolu söyle" bütün adımları okur', () async {
       await scan(cardAUid);
-      await say('103');
+      await sayAndConfirm('103');
       await say('Tüm yolu söyle');
       expect(lastSpoken(), _aToC.join(' '));
     });
@@ -479,7 +505,7 @@ void main() {
     test('"daha yavaş tekrar eder misin": yavaşlar ve son anonsu tekrarlar '
         '(telefonda duyulan)', () async {
       await scan(cardAUid);
-      await say('103');
+      await sayAndConfirm('103');
       final route = lastSpoken();
 
       await say('daha yavaş tekrar eder misin');
@@ -491,7 +517,7 @@ void main() {
     test('hız değiştikten sonra "Tekrar et" yine yolu okur (telefonda '
         'görülen)', () async {
       await scan(cardAUid);
-      await say('103');
+      await sayAndConfirm('103');
       final route = lastSpoken();
       await say('Daha yavaş konuş');
       expect(lastSpoken(), 'Daha yavaş konuşuyorum.');
@@ -518,7 +544,7 @@ void main() {
       expect(controller.stepLength, 0.5);
 
       await scan(cardAUid);
-      await say('103');
+      await sayAndConfirm('103');
       expect(
         controller.routeLines.first,
         '103 numaralı oda için rota hazır. Toplam 8 metre (yaklaşık 16 adım).',
@@ -562,7 +588,7 @@ void main() {
 
     test('yolun notu o adımda, noktanın notu varışta söylenir', () async {
       await scan(cardAUid);
-      await say('Toplantı Odası 1');
+      await sayAndConfirm('Toplantı Odası 1');
       expect(
         controller.routeLines[1],
         '5 metre (yaklaşık 8 adım) düz ilerleyin. Varış noktası: '

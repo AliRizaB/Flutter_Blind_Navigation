@@ -67,6 +67,22 @@ void main() {
     log.clear();
   }
 
+  /// Hedefi söyler, onay sorusunun geldiğini doğrular ve "evet" der.
+  /// Sorudan önceki anonslar ve günlük temizlenir; onay akışının kendisi
+  /// "hedef onayı" grubunda test edilir.
+  Future<void> sayConfirmed(
+    String text, {
+    List<String> alternatives = const [],
+  }) async {
+    stt.say(text, alternatives: alternatives);
+    await settle();
+    expect(controller.routeStatus.value, RouteStatus.confirming);
+    tts.spoken.clear();
+    log.clear();
+    stt.say('evet');
+    await settle();
+  }
+
   int connectionQueries() =>
       db.queriedTables.where((t) => t == DBConstants.connectionTable).length;
 
@@ -81,6 +97,14 @@ void main() {
       log.clear();
 
       stt.say('  kütüphane. ', partials: ['kü', 'kütüp']);
+      await settle();
+      expect(controller.routeStatus.value, RouteStatus.confirming);
+      expect(controller.routeLines, [RouteMessages.confirm('Kütüphane')]);
+      expect(connectionQueries(), 0, reason: 'onaydan önce rota yok');
+      tts.spoken.clear();
+      log.clear();
+
+      stt.say('evet');
       await settle();
 
       expect(controller.routeStatus.value, RouteStatus.found);
@@ -97,7 +121,7 @@ void main() {
 
       Future<void> routeToKutuphane() async {
         await scanTag(girisUid);
-        await say('kütüphane');
+        await sayConfirmed('kütüphane');
         tts.spoken.clear();
       }
 
@@ -107,7 +131,7 @@ void main() {
 
       test('kart noktasında "tamam" beklenmez, mikrofon açılmaz', () async {
         await scanTag(girisUid);
-        await say('kütüphane');
+        await sayConfirmed('kütüphane');
         expect(log.last, 'tts.speak');
         expect(stt.isListening.value, isFalse);
       });
@@ -259,14 +283,16 @@ void main() {
 
       stt.say('kütüphane');
       await settle();
-      expect(controller.routeStatus.value, RouteStatus.found);
+      expect(controller.routeStatus.value, RouteStatus.confirming);
     });
 
     group('diğer tahminler', () {
       test('ilk tahmin anlaşılmazsa yer adı olan tahmin kullanılır', () async {
         await scanTag(girisUid);
-        stt.say('küt hane', alternatives: ['kötü hane', 'kütüphane']);
-        await settle();
+        await sayConfirmed(
+          'küt hane',
+          alternatives: ['kötü hane', 'kütüphane'],
+        );
 
         expect(controller.routeStatus.value, RouteStatus.found);
         expect(controller.destination.value?.name, 'Kütüphane');
@@ -274,8 +300,7 @@ void main() {
 
       test('ilk tahmin anlaşılırsa o kullanılır', () async {
         await scanTag(girisUid);
-        stt.say('kütüphane', alternatives: ['tekrar et']);
-        await settle();
+        await sayConfirmed('kütüphane', alternatives: ['tekrar et']);
         expect(controller.destination.value?.name, 'Kütüphane');
       });
 
@@ -302,8 +327,7 @@ void main() {
       'SQLite yönü korunur: Kantin → Giriş var, Giriş → Kantin yok',
       () async {
         await scanTag(girisUid);
-        stt.say('Kantin');
-        await settle();
+        await sayConfirmed('Kantin');
 
         expect(controller.routeStatus.value, RouteStatus.noRoute);
         expect(controller.routeLines, ['Bu konumdan hedefe rota bulunamadı.']);
@@ -337,8 +361,9 @@ void main() {
       stt.finalResult.value = SttFinalResult(session, 'Kütüphane');
       await settle();
 
-      expect(tts.spoken, hasLength(1));
-      expect(connectionQueries(), 1);
+      // Tek anons: onay sorusu. Rota onaydan sonra hesaplanır.
+      expect(tts.spoken, [RouteMessages.confirm('Kütüphane')]);
+      expect(connectionQueries(), 0);
     });
 
     test('geç biten eski istek yeni hedefin sonucunu ezmez', () async {
@@ -353,8 +378,7 @@ void main() {
       await settle();
       expect(controller.routeStatus.value, RouteStatus.processing);
 
-      stt.say('Kütüphane'); // yeni istek hemen tamamlanır
-      await settle();
+      await sayConfirmed('Kütüphane'); // yeni istek hemen tamamlanır
       expect(controller.routeStatus.value, RouteStatus.found);
 
       gate.complete();
@@ -368,8 +392,7 @@ void main() {
     test('yolda okunan yeni NFC konumu rotayı yeniden hesaplar; devam eden '
         'eski istek sonucunu yazmaz', () async {
       await scanTag(girisUid);
-      stt.say('Kütüphane');
-      await settle();
+      await sayConfirmed('Kütüphane');
       expect(controller.routeStatus.value, RouteStatus.found);
 
       await scanTag(koridorUid);
@@ -407,8 +430,7 @@ void main() {
         'disk I/O error',
       );
 
-      stt.say('Kütüphane');
-      await settle();
+      await sayConfirmed('Kütüphane');
 
       expect(controller.routeStatus.value, RouteStatus.databaseError);
       expect(controller.routeLines, [RouteMessages.databaseError]);
@@ -424,8 +446,7 @@ void main() {
         DBConstants.direction: 'forward',
       });
 
-      stt.say('Kütüphane');
-      await settle();
+      await sayConfirmed('Kütüphane');
 
       expect(controller.routeStatus.value, RouteStatus.error);
       expect(controller.routeLines, [RouteMessages.error]);
@@ -452,6 +473,9 @@ void main() {
       nfc.reportTag(girisUid);
       await tester.pumpAndSettle();
       stt.say('Kütüphane');
+      await tester.pumpAndSettle();
+      expect(controller.routeStatus.value, RouteStatus.confirming);
+      stt.say('evet');
       await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(
