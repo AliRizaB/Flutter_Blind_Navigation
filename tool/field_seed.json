@@ -1,0 +1,14 @@
+{
+  "description": "Elimizdeki 3 gerçek NFC kartı (zemin kat). Mesafeler test verisidir, ölçülmüş değildir. door_side: o noktaya o yoldan varınca kapının tarafı.",
+  "nodes": [
+    { "key": "ALI_VELI_ODASI", "name": "Profesör Ali Veli'nin Odası", "nfc_uid": "04:95:C2:51:CC:2A:81", "floor": 0, "kind": "room" },
+    { "key": "TOPLANTI_ODASI_1", "name": "Toplantı Odası 1", "nfc_uid": "04:AB:EC:50:CC:2A:81", "floor": 0, "kind": "room" },
+    { "key": "ODA_103", "name": "103", "nfc_uid": "E4:BC:A8:D2", "floor": 0, "kind": "room", "door_number": "103" }
+  ],
+  "connections": [
+    { "from": "ALI_VELI_ODASI", "to": "TOPLANTI_ODASI_1", "distance_meters": 5, "direction": "forward", "door_side": "left" },
+    { "from": "TOPLANTI_ODASI_1", "to": "ALI_VELI_ODASI", "distance_meters": 5, "direction": "backward", "door_side": "right" },
+    { "from": "TOPLANTI_ODASI_1", "to": "ODA_103", "distance_meters": 3, "direction": "right", "door_side": "right" },
+    { "from": "ODA_103", "to": "TOPLANTI_ODASI_1", "distance_meters": 3, "direction": "backward", "door_side": "left" }
+  ]
+}

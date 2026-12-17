@@ -17,8 +17,7 @@ Part 1 graph: A → 5 m forward → B → 3 m right → C (door on the right).
 Part 2 graph: A → 4 m left → elevator (B); A → 6 m right → stairs (C);
 "Konferans Salonu" is on floor 1 and has no card.
 
-> Both seed files are git-ignored (they contain the real card UIDs). Ask the
-> owner of the cards for them.
+> Both seed files are in the repo and contain the real card UIDs.
 
 ---
 

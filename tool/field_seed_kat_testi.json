@@ -1,0 +1,19 @@
+{
+  "description": "Asansör/merdiven seçimini elimizdeki 3 kartla denemek için 2 katlı TEST verisi. Mesafeler uydurmadır. A kartı giriş, B kartı zemin kat asansörü, C kartı zemin kat merdiveni. 1. kattaki noktaların kartı yoktur.",
+  "nodes": [
+    { "key": "T_GIRIS", "name": "Giriş", "nfc_uid": "04:95:C2:51:CC:2A:81", "floor": 0, "kind": "entrance" },
+    { "key": "T_Z_ASANSOR", "name": "Zemin kat asansör", "nfc_uid": "04:AB:EC:50:CC:2A:81", "floor": 0, "kind": "elevator", "transition": "T_ASANSOR" },
+    { "key": "T_Z_MERDIVEN", "name": "Zemin kat merdiven", "nfc_uid": "E4:BC:A8:D2", "floor": 0, "kind": "stairs", "transition": "T_MERDIVEN" },
+    { "key": "T_K1_ASANSOR", "name": "1. kat asansör", "floor": 1, "kind": "elevator", "transition": "T_ASANSOR" },
+    { "key": "T_K1_MERDIVEN", "name": "1. kat merdiven", "floor": 1, "kind": "stairs", "transition": "T_MERDIVEN" },
+    { "key": "T_K1_SALON", "name": "Konferans Salonu", "floor": 1, "kind": "room" }
+  ],
+  "connections": [
+    { "from": "T_GIRIS", "to": "T_Z_ASANSOR", "distance_meters": 4, "direction": "left" },
+    { "from": "T_Z_ASANSOR", "to": "T_GIRIS", "distance_meters": 4, "direction": "backward" },
+    { "from": "T_GIRIS", "to": "T_Z_MERDIVEN", "distance_meters": 6, "direction": "right" },
+    { "from": "T_Z_MERDIVEN", "to": "T_GIRIS", "distance_meters": 6, "direction": "backward" },
+    { "from": "T_K1_ASANSOR", "to": "T_K1_SALON", "distance_meters": 5, "direction": "forward", "door_side": "right" },
+    { "from": "T_K1_MERDIVEN", "to": "T_K1_SALON", "distance_meters": 7, "direction": "left", "door_side": "left" }
+  ]
+}

@@ -189,7 +189,7 @@ dart run toolield_seed_define.dart toolield_seed.json
 flutter run --debug -d CIHAZ_ID --dart-define-from-file=buildield_seed.define.json
 ```
 
-`tool/field_seed.json` (git-ignored) holds the three real test cards.
+`tool/field_seed.json` holds the three real test cards.
 
 The tests use fakes for TTS, STT, NFC and SQLite (`test/support/fakes.dart`).
 `test/support/real_cards.dart` mirrors the three real test cards and must
