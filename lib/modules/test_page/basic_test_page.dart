@@ -120,6 +120,8 @@ class BasicTestPage extends GetView<BasicTestController> {
             const _VoiceCommandsSection(),
             const Divider(),
             const _StepDataSection(),
+            const Divider(),
+            const _GraphSection(),
           ],
         ),
       ),
@@ -215,6 +217,59 @@ class _StepDataSection extends GetView<BasicTestController> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Veritabanındaki noktalar (kata göre) ve yönlü bağlantılar; JSON'a
+/// bakmadan yüklenen grafiği görmek için.
+class _GraphSection extends GetView<BasicTestController> {
+  const _GraphSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final mono = text.bodySmall?.copyWith(fontFamily: 'monospace');
+    Widget lines(List<String> items) => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+      child: SelectableText(items.join('\n'), style: mono),
+    );
+
+    return Obx(
+      () => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    'Noktalar ve bağlantılar',
+                    style: text.titleMedium,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Noktaları ve bağlantıları yeniden oku',
+                icon: const Icon(Icons.refresh),
+                onPressed: controller.loadGraph,
+              ),
+            ],
+          ),
+          Text(controller.graphSummary.value),
+          for (final MapEntry(key: floor, value: items)
+              in controller.nodeLinesByFloor.entries)
+            ExpansionTile(
+              title: Text('Noktalar · $floor (${items.length})'),
+              children: [lines(items)],
+            ),
+          ExpansionTile(
+            title: Text('Bağlantılar (${controller.connectionLines.length})'),
+            children: [lines(controller.connectionLines)],
+          ),
+        ],
+      ),
     );
   }
 }

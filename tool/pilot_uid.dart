@@ -1,6 +1,6 @@
 // A Blok pilot konumlarına NFC etiketi bağlar.
 //
-// Gerçek UID'ler git dışındaki tool/pilot_uids.json dosyasında tutulur; her
+// Gerçek UID'ler ayrı bir dosyada, tool/pilot_uids.json'da tutulur; her
 // komut bu dosyayı günceller ve uygulamanın açılışta yüklediği define
 // dosyasını (build/field_seed.define.json) yeniden üretir.
 //

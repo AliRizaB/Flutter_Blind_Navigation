@@ -44,13 +44,5 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-# Saha denemesi verisi (gerçek etiket UID'leri); örnek: tool/field_seed.example.json
-/tool/field_seed.json
-# A Blok pilot etiket UID'leri (gerçek değerler); bkz. docs/pilot_a_blok.md
-/tool/pilot_uids.json
-
 # Gradle raporları (derleme çıktısı)
 /android/build/
-
-# Kat seçimi denemesi (gerçek kart UID'leri)
-/tool/field_seed_kat_testi.json

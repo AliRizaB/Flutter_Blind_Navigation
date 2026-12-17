@@ -2,7 +2,7 @@
 
 Pilot verisi: [tool/pilot_a_blok.json](../tool/pilot_a_blok.json). Bu dosya
 konumları, etiketsiz ara noktaları ve koridor bölümlerini içerir. **NFC UID'leri
-bu dosyada yoktur.** Gerçek UID'ler git dışındaki `tool/pilot_uids.json`
+bu dosyada yoktur.** Gerçek UID'ler ayrı bir dosyada, `tool/pilot_uids.json`
 dosyasında tutulur ve [tool/pilot_uid.dart](../tool/pilot_uid.dart) ile bağlanır.
 
 Kaynaklar:

@@ -65,4 +65,22 @@ void main() {
     expect(tts.spoken.last, startsWith('2. adım: '));
     expect(find.textContaining('Talimat: 2 / 2'), findsOneWidget);
   });
+
+  testWidgets('noktalar kata göre, bağlantılar adlarıyla listelenir', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(const MaterialApp(home: BasicTestPage()));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Noktalar: '), findsOneWidget);
+    final connections = find.textContaining('Bağlantılar (');
+    await tester.ensureVisible(connections);
+    await tester.tap(connections);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Giriş → Koridor A'), findsOneWidget);
+  });
 }

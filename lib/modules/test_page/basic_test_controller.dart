@@ -1,4 +1,7 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_blind_navigation/debug/graph_listing.dart';
+import 'package:flutter_blind_navigation/repository/node_repository.dart';
+import 'package:flutter_blind_navigation/service/database_service.dart';
 import 'package:flutter_blind_navigation/modules/home/home_controller.dart';
 import 'package:flutter_blind_navigation/service/nfc_service.dart';
 import 'package:flutter_blind_navigation/service/stt_service.dart';
@@ -89,10 +92,45 @@ class BasicTestController extends GetxController {
     );
   }
 
+  /// Veritabanındaki noktalar (kata göre) ve bağlantılar.
+  final RxString graphSummary = ''.obs;
+  final RxMap<String, List<String>> nodeLinesByFloor =
+      <String, List<String>>{}.obs;
+  final RxList<String> connectionLines = <String>[].obs;
+
+  /// Noktaları ve bağlantıları veritabanından yeniden okur.
+  Future<void> loadGraph() async {
+    try {
+      final repo = NodeRepository(Get.find<DatabaseService>().db);
+      final nodes = await repo.findAll();
+      final connections = await repo.findAllConnections();
+      final byId = {for (final n in nodes) n.id!: n};
+      graphSummary.value = describeGraphSummary(nodes, connections);
+      nodeLinesByFloor.assignAll({
+        for (final MapEntry(key: floor, value: list) in nodesByFloor(
+          nodes,
+        ).entries)
+          floor == null
+              ? 'Kat yok'
+              : '$floor. kat ${floor == 0 ? '(zemin)' : ''}'.trim(): [
+            for (final n in list) describeNode(n),
+          ],
+      });
+      connectionLines.assignAll([
+        for (final c in connections) describeConnection(c, byId),
+      ]);
+    } catch (e) {
+      graphSummary.value = 'Veritabanı okunamadı: $e';
+      nodeLinesByFloor.clear();
+      connectionLines.clear();
+    }
+  }
+
   @override
   void onReady() {
     super.onReady();
     refreshStepData();
+    loadGraph();
   }
 
   @override
