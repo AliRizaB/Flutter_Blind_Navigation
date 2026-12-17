@@ -162,16 +162,15 @@ List<String> buildTransitionPrompt(
   ];
 }
 
-/// Seçilen geçişe yürüyüşün özeti (rota satırlarının ilki).
+/// Seçilen geçişe yürüyüşün özeti (rota satırlarının ilki). [totalDistance]
+/// okunacak hâlidir: "yaklaşık 7 metre (yaklaşık 11 adım)".
 String transitionRouteSummary(
   NavigationNode destination,
   TransitionOption option,
-  String totalMeters,
-  int steps,
+  String totalDistance,
 ) =>
     '${destination.name} ${floorName(destination.floor!)}ta. '
-    'Önce ${option.here.name} noktasına gidin: toplam yaklaşık '
-    '$totalMeters metre, $steps adım.';
+    'Önce ${option.here.name} noktasına gidin: toplam $totalDistance.';
 
 /// Seçilen geçişe yürüyüşün son adımına eklenen cümle.
 const transitionArrivalHint =

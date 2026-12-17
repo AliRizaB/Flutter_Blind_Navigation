@@ -82,17 +82,24 @@ List<GuidedLeg> buildLegs({
 /// satırlara çevirir. İlk satır [summary]'nin döndürdüğü özettir; son adıma
 /// [arrivalHint] (ör. "Kapıdaki etiketi okutun.") eklenir. Mesafeler plandan
 /// hesaplandığı için "yaklaşık" diye söylenir.
+///
+/// [summary] toplam mesafeyi okunacak hâliyle alır: "yaklaşık 20,8 metre"
+/// ya da [stepLengthMeters] verildiyse "yaklaşık 20,8 metre (yaklaşık 32
+/// adım)". "Adım" yalnızca ayak adımı anlamında kullanılır; talimat sayısı
+/// söylenmez (iki anlam karışıyordu).
 List<String> buildGuidedInstructions({
   required RouteResult route,
   required Map<int, NavigationNode> nodesById,
   required NavigationNode start,
-  required String Function(String totalMeters, int steps) summary,
+  required String Function(String totalDistance) summary,
   required String arrivalHint,
+  double? stepLengthMeters,
 }) {
   final legs = buildLegs(route: route, nodesById: nodesById, start: start);
-  final lines = [summary(formatMeters(route.totalDistanceMeters), legs.length)];
+  String approx(double m) => 'yaklaşık ${formatDistance(m, stepLengthMeters)}';
+  final lines = [summary(approx(route.totalDistanceMeters))];
   for (final (i, leg) in legs.indexed) {
-    final meters = 'yaklaşık ${formatMeters(leg.meters)} metre';
+    final meters = approx(leg.meters);
     final move = switch (leg.turn) {
       TurnDirection.forward => '$meters düz ilerleyin.',
       _ => '${leg.turn.ttsPhrase} ve $meters ilerleyin.',

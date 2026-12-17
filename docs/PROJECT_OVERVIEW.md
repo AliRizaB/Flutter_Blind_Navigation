@@ -40,7 +40,9 @@ of work, and what we suggest doing next.
      the elevator and stairs options with walking distance and opens the mic:
      say *"asansör"* or *"merdiven"*, or tap the button. At the elevator/stairs
      card it says *"Asansörle yukarı çıkın ve 1. kata gelin…"*; the route
-     continues when a card on the new floor is scanned.
+     continues when a card on the new floor is scanned. Saying *"merdiven"* or
+     *"asansör"* later in the same trip switches to the other option from
+     wherever the user is.
 6. **Scan cards along the way.**
    - On the route: *"Doğru yoldasınız"* + the next step.
    - Off the route: *"Rotadan çıktınız. Yeni rota hesaplandı"* + a new route

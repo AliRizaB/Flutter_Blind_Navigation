@@ -51,3 +51,6 @@ app.*.map.json
 
 # Gradle raporları (derleme çıktısı)
 /android/build/
+
+# Kat seçimi denemesi (gerçek kart UID'leri)
+/tool/field_seed_kat_testi.json

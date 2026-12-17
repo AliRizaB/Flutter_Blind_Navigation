@@ -705,7 +705,9 @@ class HomeController extends GetxController with WidgetsBindingObserver {
   /// Sesli hedefin tek giriş noktasıdır; ileride manuel hedef seçimi de
   /// aynı fonksiyonu çağırmalıdır.
   Future<void> requestRouteTo(String destinationText) async {
-    final choice = matchTransitionChoice(destinationText, transitionOptions);
+    final choice =
+        matchTransitionChoice(destinationText, transitionOptions) ??
+        await _laterTransitionChoice(destinationText);
     if (choice != null) {
       await chooseTransition(choice);
       return;
@@ -767,6 +769,46 @@ class HomeController extends GetxController with WidgetsBindingObserver {
         await _askAndListen(request, question);
       case DestinationFound(:final node):
         await _routeTo(node, request: request);
+    }
+  }
+
+  /// Seçim yapılmış bir kat değişimi yolculuğunda "merdiven"/"asansör"
+  /// denirse (ör. asansör seçildi, sonra başka bir etiket okutuldu) seçenekler
+  /// bulunulan yerden yeniden hesaplanır ve söylenen tür seçilir. Kat
+  /// değişimi yoksa veya cümle bir seçim değilse `null` (cümle hedef olarak
+  /// işlenir).
+  Future<TransitionOption?> _laterTransitionChoice(String text) async {
+    final target = destination.value;
+    final start = currentNode.value;
+    if (target == null ||
+        start == null ||
+        _transitionGroup == null ||
+        locationStatus.value != LocationStatus.verified) {
+      return null;
+    }
+    final words = normalizePlaceName(text).split(' ');
+    if (!words.any(
+      (w) => w.startsWith('asansör') || w.startsWith('merdiven'),
+    )) {
+      return null;
+    }
+    try {
+      final repo = _repository();
+      final nodes = await repo.findAll();
+      final planner = RoutePlanner(
+        nodeIds: [for (final n in nodes) n.id!],
+        connections: await repo.findAllConnections(),
+      );
+      if (!needsFloorChange(start, target, nodes)) return null;
+      final options = findTransitionOptions(
+        start: start,
+        toFloor: target.floor!,
+        nodes: nodes,
+        planner: planner,
+      ).available;
+      return matchTransitionChoice(text, options);
+    } catch (_) {
+      return null;
     }
   }
 
@@ -882,9 +924,9 @@ class HomeController extends GetxController with WidgetsBindingObserver {
         start: start,
         legTarget: target,
         nodesById: nodesById,
-        guidedSummary: (meters, steps) =>
+        guidedSummary: (distance) =>
             '${spokenPlaceName(target.name)} için rota hazır. Toplam '
-            'yaklaşık $meters metre, $steps adım.',
+            '$distance.',
         guidedArrivalHint: arrivalHintFor(target),
       );
     } on DatabaseException {
@@ -913,7 +955,7 @@ class HomeController extends GetxController with WidgetsBindingObserver {
     required NavigationNode start,
     required NavigationNode legTarget,
     required Map<int, NavigationNode> nodesById,
-    required String Function(String meters, int steps) guidedSummary,
+    required String Function(String distance) guidedSummary,
     required String guidedArrivalHint,
     String? plainSummary,
     String? plainArrivalHint,
@@ -929,6 +971,7 @@ class HomeController extends GetxController with WidgetsBindingObserver {
         start: start,
         summary: guidedSummary,
         arrivalHint: guidedArrivalHint,
+        stepLengthMeters: _stepLength,
       );
       stepTargets = [
         for (final leg in buildLegs(
@@ -1056,14 +1099,13 @@ class HomeController extends GetxController with WidgetsBindingObserver {
       start: start,
       legTarget: option.here,
       nodesById: nodesById,
-      guidedSummary: (meters, steps) =>
-          transitionRouteSummary(destination, option, meters, steps),
+      guidedSummary: (distance) =>
+          transitionRouteSummary(destination, option, distance),
       guidedArrivalHint: transitionArrivalHint,
       plainSummary: transitionRouteSummary(
         destination,
         option,
-        formatMeters(route.totalDistanceMeters),
-        route.connections.length,
+        formatDistance(route.totalDistanceMeters, _stepLength),
       ),
       plainArrivalHint: transitionArrivalHint,
       transitionGroup: option.group,

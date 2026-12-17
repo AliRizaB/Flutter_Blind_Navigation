@@ -96,8 +96,7 @@ void main() {
     route: route(from, to),
     nodesById: byId,
     start: nodes[from]!,
-    summary: (m, s) =>
-        '$to için rota hazır. Toplam yaklaşık $m metre, $s adım.',
+    summary: (distance) => '$to için rota hazır. Toplam $distance.',
     arrivalHint: arrivalHintFor(nodes[to]!),
   );
 
@@ -255,7 +254,7 @@ void main() {
 
   test('Sağ giriş → P104: düz, sağa ve sola dönüş ayrı adımlar', () {
     expect(guided('Z_SAG_GIRIS', 'P104'), [
-      'P104 için rota hazır. Toplam yaklaşık 20,8 metre, 3 adım.',
+      'P104 için rota hazır. Toplam yaklaşık 20,8 metre.',
       '1. Giriş kapısına sırtınızı verin. Yaklaşık 4,5 metre düz ilerleyin. '
           'Sonraki nokta: 2 numaralı giriş kavşağı.',
       '2. Sağa dönün ve yaklaşık 2,5 metre ilerleyin. '
@@ -268,7 +267,7 @@ void main() {
   test('P104 → P114: koridor, kavşaktan karşıya geçiş ve alt koridor ayrı '
       'adımlar', () {
     expect(guided('P104', 'P114'), [
-      'P114 için rota hazır. Toplam yaklaşık 37,9 metre, 3 adım.',
+      'P114 için rota hazır. Toplam yaklaşık 37,9 metre.',
       '1. Kapıya sırtınızı verin. Sağa dönün ve yaklaşık 21,1 metre ilerleyin. '
           'Sonraki nokta: P110 kapısı.',
       '2. Sola dönün ve yaklaşık 6 metre ilerleyin. Sonraki nokta: P111 '
@@ -277,7 +276,7 @@ void main() {
           'Kapıdaki etiketi okutun.',
     ]);
     expect(guided('P114', 'P104'), [
-      'P104 için rota hazır. Toplam yaklaşık 37,9 metre, 3 adım.',
+      'P104 için rota hazır. Toplam yaklaşık 37,9 metre.',
       '1. Kapıya sırtınızı verin. Sola dönün ve yaklaşık 10,8 metre ilerleyin. '
           'Sonraki nokta: P111 kapısı.',
       '2. Sağa dönün ve yaklaşık 6 metre ilerleyin. Sonraki nokta: P110 '
