@@ -1,8 +1,8 @@
 {
-  "FIELD_SEED_A_NAME": "101",
-  "FIELD_SEED_A_UID": "04:95:C2:51:CC:2A:81",
-  "FIELD_SEED_B_NAME": "102",
-  "FIELD_SEED_B_UID": "04:AB:EC:50:CC:2A:81",
-  "FIELD_SEED_DISTANCE_METERS": "5",
-  "FIELD_SEED_DIRECTION": "forward"
+  "FIELD_SEED_A_NAME": "<A noktasının adı, ör. 101>",
+  "FIELD_SEED_A_UID": "<A etiketinin UID'si, ör. 04:A1:2B:9C:11:00:80>",
+  "FIELD_SEED_B_NAME": "<B noktasının adı, ör. 102>",
+  "FIELD_SEED_B_UID": "<B etiketinin UID'si>",
+  "FIELD_SEED_DISTANCE_METERS": "<A → B mesafesi, metre, ör. 5>",
+  "FIELD_SEED_DIRECTION": "<A noktasındaki hareket: forward, left, right, backward, up_stairs, down_stairs, up_elevator, down_elevator>"
 }

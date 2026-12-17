@@ -11,8 +11,19 @@ import 'package:flutter_blind_navigation/service/tts_service.dart';
 import '../support/fakes.dart';
 import '../support/pilot_fixture.dart';
 
-// Bu dosyadaki tüm NFC okumaları SİMÜLE edilir (NfcService.lastTagId
-// doğrudan yazılır). Fiziksel etiketlerle cihazda doğrulanmamıştır.
+// Bu dosyadaki tüm NFC okumaları SİMÜLE edilir (NfcService.reportTag
+// çağrılır). Fiziksel etiketlerle cihazda doğrulanmamıştır.
+
+/// Rota satırlarına eklenen "Tekrar et" ipucu (sesli navigasyon akışı).
+List<String> _route(List<String> lines) => [
+  ...lines,
+  lines.length > 2 ? RouteMessages.repeatHintMulti : RouteMessages.repeatHint,
+];
+
+/// Yolculuk sürerken okunan etiketin başlığı.
+String _onRoute(String place) => 'Konumunuz: $place. ${RouteMessages.onRoute}';
+String _offRoute(String place) =>
+    'Konumunuz: $place. ${RouteMessages.offRoute}';
 
 const _girisToP214Header = 'P214 1. katta. Kat değiştirmek için 2 seçenek var.';
 
@@ -42,7 +53,8 @@ void main() {
   late FakeDatabase db;
   late FakeStt stt;
   late FakeTts tts;
-  late NfcService nfc;
+  late FakeNfc nfc;
+  var now = DateTime(2026);
   late HomeController controller;
 
   Future<void> register([Map<String, String> uids = testUids]) async {
@@ -50,20 +62,24 @@ void main() {
     db = FakeDatabase(await pilotTables(uids: uids));
     stt = FakeStt(log);
     tts = FakeTts(log);
-    nfc = NfcService()..isAvaliable.value = true;
+    nfc = FakeNfc()..clock = () => now;
     Get.put<DatabaseService>(FakeDatabaseService(db));
     Get.put<TtsService>(tts);
     Get.put<SttService>(stt);
     Get.put<NfcService>(nfc);
-    controller = Get.put(HomeController());
+    controller = Get.put(HomeController())..screenReaderOn = () => false;
+    await settle();
+    tts.spoken.clear();
   }
 
   tearDown(Get.reset);
 
   /// Pilot konumunun etiketini okutmayı taklit eder; NfcService'in okuma
-  /// yolunu kullanır (aynı etiket art arda okunabilir).
+  /// yolunu kullanır. Her okumadan önce saat ilerler: kart çekilip yeniden
+  /// okutulmuş sayılır (aynı etiket art arda okunabilir).
   Future<void> scan(String key) async {
-    nfc.handleTagId(testUids[key]!);
+    now = now.add(const Duration(seconds: 3));
+    nfc.reportTag(testUids[key]!);
     await settle();
   }
 
@@ -74,7 +90,7 @@ void main() {
 
   RouteStatus status() => controller.routeStatus.value;
   List<String> lines() => controller.routeLines.toList();
-  String? target() => controller.activeDestination.value?.name;
+  String? target() => controller.destination.value?.name;
 
   group('Sağ giriş → P214 (zemin → 1. kat)', () {
     setUp(register);
@@ -100,13 +116,16 @@ void main() {
 
       await say('asansör');
       expect(status(), RouteStatus.found);
-      expect(lines(), [
-        'P214 1. katta. Önce Zemin kat sağ asansör noktasına gidin: toplam '
-            'yaklaşık 7 metre, 1 adım.',
-        '1. Giriş kapısına sırtınızı verin. Sola dönün ve yaklaşık 7 metre '
-            'ilerleyin. Varış noktası: Zemin kat sağ asansör. Etiketi okutun; '
-            'kat değiştirme talimatı verilecek.',
-      ]);
+      expect(
+        lines(),
+        _route([
+          'P214 1. katta. Önce Zemin kat sağ asansör noktasına gidin: toplam '
+              'yaklaşık 7 metre, 1 adım.',
+          '1. Giriş kapısına sırtınızı verin. Sola dönün ve yaklaşık 7 metre '
+              'ilerleyin. Varış noktası: Zemin kat sağ asansör. Etiketi '
+              'okutun; kat değiştirme talimatı verilecek.',
+        ]),
+      );
       expect(target(), 'P214');
       expect(controller.transitionOptions, isEmpty);
 
@@ -130,7 +149,10 @@ void main() {
       await scan('K1_SAG_ASANSOR');
       expect(controller.currentNode.value!.floor, 1);
       expect(status(), RouteStatus.found);
-      expect(lines(), _p214FromElevator);
+      expect(lines(), [
+        _onRoute('1. kat sağ asansör'),
+        ..._route(_p214FromElevator),
+      ]);
 
       await scan('P214');
       expect(status(), RouteStatus.arrived);
@@ -148,13 +170,16 @@ void main() {
       await controller.chooseTransition(stairs);
       await settle();
       expect(status(), RouteStatus.found);
-      expect(lines(), [
-        'P214 1. katta. Önce Zemin kat sağ orta merdiven noktasına gidin: '
-            'toplam yaklaşık 7 metre, 1 adım.',
-        '1. Giriş kapısına sırtınızı verin. Yaklaşık 7 metre düz ilerleyin. '
-            'Varış noktası: Zemin kat sağ orta merdiven. Etiketi okutun; kat '
-            'değiştirme talimatı verilecek.',
-      ]);
+      expect(
+        lines(),
+        _route([
+          'P214 1. katta. Önce Zemin kat sağ orta merdiven noktasına gidin: '
+              'toplam yaklaşık 7 metre, 1 adım.',
+          '1. Giriş kapısına sırtınızı verin. Yaklaşık 7 metre düz '
+              'ilerleyin. Varış noktası: Zemin kat sağ orta merdiven. '
+              'Etiketi okutun; kat değiştirme talimatı verilecek.',
+        ]),
+      );
 
       await scan('Z_SAG_ORTA_MERDIVEN');
       expect(status(), RouteStatus.changeFloor);
@@ -166,7 +191,10 @@ void main() {
 
       await scan('K1_SAG_ORTA_MERDIVEN');
       expect(status(), RouteStatus.found);
-      expect(lines(), _p214FromStairs);
+      expect(lines(), [
+        _onRoute('1. kat sağ orta merdiven sahanlığı'),
+        ..._route(_p214FromStairs),
+      ]);
 
       await scan('P214');
       expect(status(), RouteStatus.arrived);
@@ -183,7 +211,10 @@ void main() {
       await scan('K1_SAG_ORTA_MERDIVEN');
 
       expect(status(), RouteStatus.found);
-      expect(lines(), _p214FromStairs);
+      expect(lines(), [
+        _offRoute('1. kat sağ orta merdiven sahanlığı'),
+        ..._route(_p214FromStairs),
+      ]);
       expect(target(), 'P214');
     });
 
@@ -197,18 +228,30 @@ void main() {
 
       expect(status(), RouteStatus.found);
       expect(lines(), [
-        'P214 1. katta. Önce Zemin kat sağ asansör noktasına gidin: toplam '
-            'yaklaşık 27,8 metre, 4 adım.',
-        '1. Kapıya sırtınızı verin. Sola dönün ve yaklaşık 13,8 metre '
-            'ilerleyin. Sonraki nokta: P101 koridoru köşesi.',
-        '2. Sağa dönün ve yaklaşık 2,5 metre ilerleyin. Sonraki nokta: 2 '
-            'numaralı giriş kavşağı.',
-        '3. Sola dönün ve yaklaşık 4,5 metre ilerleyin. Sonraki nokta: Sağ '
-            'giriş.',
-        '4. Sağa dönün ve yaklaşık 7 metre ilerleyin. Varış noktası: Zemin '
-            'kat sağ asansör. Etiketi okutun; kat değiştirme talimatı '
-            'verilecek.',
+        _offRoute('P104'),
+        ..._route([
+          'P214 1. katta. Önce Zemin kat sağ asansör noktasına gidin: toplam '
+              'yaklaşık 27,8 metre, 4 adım.',
+          '1. Kapıya sırtınızı verin. Sola dönün ve yaklaşık 13,8 metre '
+              'ilerleyin. Sonraki nokta: P101 koridoru köşesi.',
+          '2. Sağa dönün ve yaklaşık 2,5 metre ilerleyin. Sonraki nokta: 2 '
+              'numaralı giriş kavşağı.',
+          '3. Sola dönün ve yaklaşık 4,5 metre ilerleyin. Sonraki nokta: Sağ '
+              'giriş.',
+          '4. Sağa dönün ve yaklaşık 7 metre ilerleyin. Varış noktası: Zemin '
+              'kat sağ asansör. Etiketi okutun; kat değiştirme talimatı '
+              'verilecek.',
+        ]),
       ]);
+      // Yoldaki ilk etiketli nokta (Sağ giriş) kadarı seslendirilir.
+      expect(
+        tts.spoken.last,
+        allOf(
+          contains('Sonraki nokta: Sağ giriş.'),
+          isNot(contains('4. Sağa dönün')),
+          contains(RouteMessages.continueHint),
+        ),
+      );
       expect(target(), 'P214');
     });
   });
@@ -220,7 +263,7 @@ void main() {
         've seçenekler korunur', () async {
       await scan('Z_SAG_GIRIS');
       await say('P214');
-      nfc.handleTagId('04:00:00:00:00:FF:FF'); // kayıtsız test UID'si
+      nfc.reportTag('04:00:00:00:00:FF:FF'); // kayıtsız test UID'si
       await settle();
 
       await say('asansör');
@@ -230,8 +273,9 @@ void main() {
 
       await scan('Z_SAG_ORTA_MERDIVEN');
       expect(status(), RouteStatus.chooseTransition);
+      expect(lines().first, 'Konumunuz: Zemin kat sağ orta merdiven.');
       expect(
-        lines()[1],
+        lines()[2],
         'Merdiven: Zemin kat sağ orta merdiven, bulunduğunuz '
         'yer.',
       );
@@ -250,15 +294,19 @@ void main() {
       await say('P104');
 
       expect(status(), RouteStatus.found);
-      expect(lines(), [
-        'P104 için rota hazır. Toplam yaklaşık 20,8 metre, 3 adım.',
-        '1. Giriş kapısına sırtınızı verin. Yaklaşık 4,5 metre düz '
-            'ilerleyin. Sonraki nokta: 2 numaralı giriş kavşağı.',
-        '2. Sağa dönün ve yaklaşık 2,5 metre ilerleyin. Sonraki nokta: P101 '
-            'koridoru köşesi.',
-        '3. Sola dönün ve yaklaşık 13,8 metre ilerleyin. Varış noktası: '
-            'P104. Kapıdaki etiketi okutun.',
-      ]);
+      expect(
+        lines(),
+        _route([
+          'P104 için rota hazır. Toplam yaklaşık 20,8 metre, 3 adım.',
+          '1. Giriş kapısına sırtınızı verin. Yaklaşık 4,5 metre düz '
+              'ilerleyin. Sonraki nokta: 2 numaralı giriş kavşağı.',
+          '2. Sağa dönün ve yaklaşık 2,5 metre ilerleyin. Sonraki nokta: P101 '
+              'koridoru köşesi.',
+          '3. Sola dönün ve yaklaşık 13,8 metre ilerleyin. Varış noktası: '
+              'P104. Kapıdaki etiketi okutun.',
+        ]),
+      );
+      // Ara noktalar etiketsiz: hedefe kadarki tüm adımlar seslendirilir.
       expect(tts.spoken.last, lines().join(' '));
 
       await scan('P104');
@@ -274,32 +322,37 @@ void main() {
 
       await say("P114'e");
       expect(status(), RouteStatus.found);
-      expect(lines(), [
-        'P114 için rota hazır. Toplam yaklaşık 37,9 metre, 3 adım.',
-        '1. Kapıya sırtınızı verin. Sağa dönün ve yaklaşık 21,1 metre '
-            'ilerleyin. Sonraki nokta: P110 kapısı.',
-        '2. Sola dönün ve yaklaşık 6 metre ilerleyin. Sonraki nokta: P111 '
-            'kapısı.',
-        '3. Sola dönün ve yaklaşık 10,8 metre ilerleyin. Varış noktası: '
-            'P114. Kapıdaki etiketi okutun.',
-      ]);
+      expect(
+        lines(),
+        _route([
+          'P114 için rota hazır. Toplam yaklaşık 37,9 metre, 3 adım.',
+          '1. Kapıya sırtınızı verin. Sağa dönün ve yaklaşık 21,1 metre '
+              'ilerleyin. Sonraki nokta: P110 kapısı.',
+          '2. Sola dönün ve yaklaşık 6 metre ilerleyin. Sonraki nokta: P111 '
+              'kapısı.',
+          '3. Sola dönün ve yaklaşık 10,8 metre ilerleyin. Varış noktası: '
+              'P114. Kapıdaki etiketi okutun.',
+        ]),
+      );
 
       // Yol üzerinde olmayan ama aynı kattaki bir etiket: yeniden rota.
       await scan('Z_SAG_ORTA_MERDIVEN');
       expect(status(), RouteStatus.found);
       expect(target(), 'P114');
+      expect(lines().first, _offRoute('Zemin kat sağ orta merdiven'));
       expect(
-        lines().first,
+        lines()[1],
         'P114 için rota hazır. Toplam yaklaşık 56,7 metre, 6 adım.',
       );
-      expect(lines()[3], endsWith('Sonraki nokta: P104.'));
+      expect(lines()[4], endsWith('Sonraki nokta: P104.'));
 
       // Yoldaki etiketli nokta: rota oradan devam eder, hedef değişmez.
       await scan('P104');
       expect(status(), RouteStatus.found);
       expect(target(), 'P114');
+      expect(lines().first, _onRoute('P104'));
       expect(
-        lines().first,
+        lines()[1],
         'P114 için rota hazır. Toplam yaklaşık 37,9 metre, 3 adım.',
       );
 
@@ -324,23 +377,23 @@ void main() {
   group('1. kattan zemine', () {
     setUp(register);
 
-    test(
-      'P204 → P104 merdivenle iner, zemin kattan rotaya devam eder',
-      () async {
-        await scan('P204');
-        await say('104');
-        expect(status(), RouteStatus.chooseTransition);
-        expect(
-          lines().first,
-          'P104 zemin katta. Kat değiştirmek için 2 seçenek var.',
-        );
-        expect(lines().sublist(1, 3), [
-          'Merdiven: 1. kat sağ orta merdiven sahanlığı, yaklaşık 29 metre.',
-          'Asansör: 1. kat sağ asansör, yaklaşık 38 metre.',
-        ]);
+    test('P204 → P104 merdivenle iner, zemin kattan rotaya devam eder', () async {
+      await scan('P204');
+      await say('104');
+      expect(status(), RouteStatus.chooseTransition);
+      expect(
+        lines().first,
+        'P104 zemin katta. Kat değiştirmek için 2 seçenek var.',
+      );
+      expect(lines().sublist(1, 3), [
+        'Merdiven: 1. kat sağ orta merdiven sahanlığı, yaklaşık 29 metre.',
+        'Asansör: 1. kat sağ asansör, yaklaşık 38 metre.',
+      ]);
 
-        await say('merdiven');
-        expect(lines(), [
+      await say('merdiven');
+      expect(
+        lines(),
+        _route([
           'P104 zemin katta. Önce 1. kat sağ orta merdiven sahanlığı noktasına '
               'gidin: toplam yaklaşık 29 metre, 4 adım.',
           '1. Kapıya sırtınızı verin. Yaklaşık 1 metre düz ilerleyin. '
@@ -352,20 +405,23 @@ void main() {
           '4. Sağa dönün ve yaklaşık 0,5 metre ilerleyin. Varış noktası: 1. kat '
               'sağ orta merdiven sahanlığı. Etiketi okutun; kat değiştirme '
               'talimatı verilecek.',
-        ]);
+        ]),
+      );
 
-        await scan('K1_SAG_ORTA_MERDIVEN');
-        expect(lines(), [
-          '1. kat sağ orta merdiven sahanlığı doğrulandı.',
-          'Merdivenden aşağı inin ve zemin kata gelin.',
-          'Zemin katta Zemin kat sağ orta merdiven etiketini okutun. P104 '
-              'rotası oradan devam edecek.',
-        ]);
+      await scan('K1_SAG_ORTA_MERDIVEN');
+      expect(lines(), [
+        '1. kat sağ orta merdiven sahanlığı doğrulandı.',
+        'Merdivenden aşağı inin ve zemin kata gelin.',
+        'Zemin katta Zemin kat sağ orta merdiven etiketini okutun. P104 '
+            'rotası oradan devam edecek.',
+      ]);
 
-        await scan('Z_SAG_ORTA_MERDIVEN');
-        expect(status(), RouteStatus.found);
-        expect(target(), 'P104');
-        expect(lines(), [
+      await scan('Z_SAG_ORTA_MERDIVEN');
+      expect(status(), RouteStatus.found);
+      expect(target(), 'P104');
+      expect(lines(), [
+        _onRoute('Zemin kat sağ orta merdiven'),
+        ..._route([
           'P104 için rota hazır. Toplam yaklaşık 18,8 metre, 3 adım.',
           '1. Merdivene sırtınızı verin. Yaklaşık 2,5 metre düz ilerleyin. '
               'Sonraki nokta: 2 numaralı giriş kavşağı.',
@@ -373,12 +429,12 @@ void main() {
               'Sonraki nokta: P101 koridoru köşesi.',
           '3. Sola dönün ve yaklaşık 13,8 metre ilerleyin. Varış noktası: '
               'P104. Kapıdaki etiketi okutun.',
-        ]);
+        ]),
+      ]);
 
-        await scan('P104');
-        expect(status(), RouteStatus.arrived);
-      },
-    );
+      await scan('P104');
+      expect(status(), RouteStatus.arrived);
+    });
   });
 
   group('kısmi eşleştirme: hazır etiketler diğerlerini beklemez', () {
@@ -422,7 +478,7 @@ void main() {
       await scan('P104');
       await say('P114');
       expect(
-        lines().last,
+        lines()[lines().length - 2],
         endsWith(
           'Varış noktası: P114. Bu noktanın etiketi henüz eşleştirilmedi; '
           'varış doğrulanamaz.',

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:flutter_blind_navigation/model/navigation_node.dart';
+import 'package:flutter_blind_navigation/model/node_connections.dart';
 import 'package:flutter_blind_navigation/repository/node_repository.dart';
 import 'package:flutter_blind_navigation/service/database_service.dart';
 
@@ -46,13 +47,21 @@ void main() {
       row['name'] as String,
   };
 
-  test('yeni kurulum sürüm 3 şemasıyla oluşur', () async {
+  test('yeni kurulum sürüm 4 şemasıyla oluşur', () async {
     final db = await openAppDatabase(tempDatabasePath());
 
-    expect(DatabaseService.schemaVersion, 3);
+    expect(DatabaseService.schemaVersion, 4);
     expect(await db.getVersion(), DatabaseService.schemaVersion);
     expect(await nodeColumns(db), v3Columns);
-    expect(await connectionColumns(db), contains(DBConstants.heading));
+    expect(
+      await connectionColumns(db),
+      containsAll([
+        DBConstants.heading,
+        DBConstants.doorSide,
+        DBConstants.connectionNote,
+      ]),
+    );
+    expect(await db.query(DBConstants.settingsTable), isEmpty);
     expect((await db.rawQuery('PRAGMA foreign_keys')).single.values.single, 1);
   });
 
@@ -184,7 +193,7 @@ void main() {
 
       final db = await openAppDatabase(path);
 
-      expect(await db.getVersion(), 3);
+      expect(await db.getVersion(), DatabaseService.schemaVersion);
       expect(await nodeColumns(db), v3Columns);
       final repo = NodeRepository(db);
       final nodes = await repo.findAll();
@@ -266,6 +275,157 @@ void main() {
       await db.delete(DBConstants.nodeTable, where: 'node_id = 2');
       final edges = await NodeRepository(db).findAllConnections();
       expect(edges.map((e) => (e.startNodeId, e.destinationNodeId)), [(1, 4)]);
+    });
+  });
+
+  group('sürüm 3 → 4', () {
+    // Sentetik test verisi; gerçek oda, etiket veya ölçü değildir.
+
+    test('zemin kat dalının sürüm 3\'ü: kapı tarafı, yol notu ve ayarlar '
+        'eklenir, veri korunur', () async {
+      final path = tempDatabasePath();
+      final old = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: 3,
+          onCreate: (db, _) async {
+            await db.execute('''CREATE TABLE nodes (
+                node_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                node_name TEXT NOT NULL,
+                node_nfc_id TEXT UNIQUE,
+                arrival_note TEXT,
+                floor INTEGER,
+                door_number TEXT,
+                node_key TEXT UNIQUE,
+                plan_code TEXT,
+                node_kind TEXT,
+                facing_heading INTEGER,
+                transition_group TEXT
+              )''');
+            await db.execute('''CREATE TABLE node_connections (
+                connection_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                start_node_id INTEGER NOT NULL,
+                destination_node_id INTEGER NOT NULL,
+                distance_meters REAL NOT NULL,
+                direction TEXT NOT NULL,
+                heading INTEGER
+              )''');
+            await db.insert('nodes', {
+              'node_name': 'Oda A',
+              'node_nfc_id': 'UID-A',
+              'node_key': 'A',
+              'floor': 0,
+              'node_kind': 'room',
+              'facing_heading': 90,
+            });
+            await db.insert('nodes', {
+              'node_name': 'Ara',
+              'node_key': 'ARA',
+              'floor': 0,
+              'node_kind': 'waypoint',
+            });
+            await db.insert('node_connections', {
+              'start_node_id': 1,
+              'destination_node_id': 2,
+              'distance_meters': 4.0,
+              'direction': 'forward',
+              'heading': 270,
+            });
+          },
+        ),
+      );
+      await old.close();
+
+      final db = await openAppDatabase(path);
+      expect(await db.getVersion(), 4);
+      expect(await nodeColumns(db), v3Columns);
+      final repo = NodeRepository(db);
+      final nodes = await repo.findAll();
+      expect(nodes.map((n) => (n.key, n.nfcId, n.kind, n.facingHeading)), [
+        ('A', 'UID-A', NodeKind.room, 90),
+        ('ARA', null, NodeKind.waypoint, null),
+      ]);
+      final edge = (await repo.findAllConnections()).single;
+      expect((edge.heading, edge.doorSide, edge.note), (270, null, null));
+      expect(await db.query(DBConstants.settingsTable), isEmpty);
+    });
+
+    test('sesli navigasyon dalının sürüm 3\'ü: node_note varış notuna '
+        'taşınır, kapı tarafı ve ayarlar korunur, UID boş olabilir', () async {
+      final path = tempDatabasePath();
+      final old = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: 3,
+          onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+          onCreate: (db, _) async {
+            await db.execute('''CREATE TABLE nodes (
+                node_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                node_name TEXT NOT NULL,
+                node_nfc_id TEXT UNIQUE NOT NULL,
+                node_note TEXT
+              )''');
+            await db.execute('''CREATE TABLE node_connections (
+                connection_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                start_node_id INTEGER NOT NULL,
+                destination_node_id INTEGER NOT NULL,
+                distance_meters REAL NOT NULL CHECK (distance_meters > 0),
+                direction TEXT NOT NULL,
+                door_side TEXT CHECK (door_side IN ('left', 'right', 'front')),
+                connection_note TEXT,
+                FOREIGN KEY(start_node_id) REFERENCES nodes (node_id) ON DELETE CASCADE,
+                FOREIGN KEY(destination_node_id) REFERENCES nodes (node_id) ON DELETE CASCADE
+              )''');
+            await db.execute(
+              'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+            );
+            await db.insert('nodes', {
+              'node_name': 'Oda A',
+              'node_nfc_id': 'UID-A',
+              'node_note': 'Dikkat: kapı ağır',
+            });
+            await db.insert('nodes', {
+              'node_name': 'Oda B',
+              'node_nfc_id': 'UID-B',
+              'node_note': '  ',
+            });
+            await db.insert('node_connections', {
+              'start_node_id': 1,
+              'destination_node_id': 2,
+              'distance_meters': 5.0,
+              'direction': 'forward',
+              'door_side': 'left',
+              'connection_note': 'Dikkat: eşik var',
+            });
+            await db.insert('settings', {'key': 'speech_rate', 'value': '0.4'});
+          },
+        ),
+      );
+      await old.close();
+
+      final db = await openAppDatabase(path);
+      expect(await db.getVersion(), 4);
+      expect(await nodeColumns(db), v3Columns);
+      final repo = NodeRepository(db);
+      final nodes = await repo.findAll();
+      expect(nodes.map((n) => (n.id, n.name, n.nfcId, n.arrivalNote)), [
+        (1, 'Oda A', 'UID-A', 'Dikkat: kapı ağır'),
+        (2, 'Oda B', 'UID-B', null),
+      ]);
+      final edge = (await repo.findAllConnections()).single;
+      expect(
+        (edge.startNodeId, edge.destinationNodeId, edge.doorSide, edge.note),
+        (1, 2, DoorSide.left, 'Dikkat: eşik var'),
+      );
+      expect(await db.query(DBConstants.settingsTable), [
+        {'key': 'speech_rate', 'value': '0.4'},
+      ]);
+      expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      // Artık etiketsiz nokta eklenebilir.
+      await db.insert(DBConstants.nodeTable, {
+        DBConstants.nodeName: 'Etiketsiz',
+        DBConstants.nodeKind: 'waypoint',
+      });
     });
   });
 }

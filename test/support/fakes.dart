@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 import 'package:flutter_blind_navigation/service/database_service.dart';
+import 'package:flutter_blind_navigation/service/nfc_service.dart';
 import 'package:flutter_blind_navigation/service/stt_service.dart';
 import 'package:flutter_blind_navigation/service/tts_service.dart';
 
@@ -69,6 +70,14 @@ class FakeDatabase implements Database {
     ConflictAlgorithm? conflictAlgorithm,
   }) async {
     final rows = tables.putIfAbsent(table, () => []);
+    if (table == DBConstants.settingsTable) {
+      // Anahtar birincil anahtardır; ConflictAlgorithm.replace taklidi.
+      rows.removeWhere(
+        (r) => r[DBConstants.settingKey] == values[DBConstants.settingKey],
+      );
+      rows.add({...values});
+      return rows.length;
+    }
     final idColumn = _idColumns[table]!;
     if (table == DBConstants.nodeTable &&
         rows.any(
@@ -161,12 +170,58 @@ class FakeStt extends SttService {
   }
 }
 
+/// NFC donanımına dokunmayan servis; tarama yalnızca durum olarak açılır.
+/// Etiket okuma [NfcService.reportTag] ile taklit edilir.
+class FakeNfc extends NfcService {
+  int startCalls = 0;
+  int stopCalls = 0;
+
+  /// Sonraki [refreshAvailability] çağrısında dönecek durum (ör. kullanıcı
+  /// Ayarlar'dan NFC'yi açtı). `null` ise durum değişmez.
+  NfcState? nextState;
+
+  FakeNfc({bool available = true, NfcState? state}) {
+    applyState(state ?? (available ? NfcState.enabled : NfcState.disabled));
+  }
+
+  @override
+  Future<NfcState> refreshAvailability() async {
+    if (nextState != null) applyState(nextState!);
+    return state.value;
+  }
+
+  @override
+  Future<void> startSession() async {
+    if (!isAvaliable.value || isScanning.value) return;
+    startCalls++;
+    isScanning.value = true;
+  }
+
+  @override
+  Future<void> stopSession() async {
+    if (!isScanning.value) return;
+    stopCalls++;
+    isScanning.value = false;
+  }
+}
+
 /// Ses çıkarmayan TTS; okunan metinleri kaydeder.
 class FakeTts extends TtsService {
   final List<String> log;
   final List<String> spoken = [];
 
   FakeTts(this.log);
+
+  double fakeRate = TtsService.defaultRate;
+
+  @override
+  double get rate => fakeRate;
+
+  @override
+  Future<void> setRate(double rate) async {
+    fakeRate = rate.clamp(TtsService.minRate, TtsService.maxRate).toDouble();
+    log.add('tts.rate');
+  }
 
   @override
   Future<void> speak(String text) async {

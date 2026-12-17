@@ -31,6 +31,10 @@ class SttService extends GetxService {
   int _sessionId = 0;
   bool _finalDelivered = false;
 
+  /// Oturumdaki son boş olmayan kısmi sonuç; nihai sonuç eksik gelirse
+  /// yerine kullanılır (bkz. [pickFinalText]).
+  String _lastPartial = '';
+
   Future<SttService> init() async {
     isAvaliable.value = await _speech.initialize(
       onStatus: (status) {
@@ -92,6 +96,7 @@ class SttService extends GetxService {
   void beginSession() {
     _sessionId++;
     _finalDelivered = false;
+    _lastPartial = '';
     recognizedText.value = '';
   }
 
@@ -100,10 +105,23 @@ class SttService extends GetxService {
   /// (eklenti aynı nihai sonucu iki kez bildirse bile).
   @visibleForTesting
   void handleResult(String words, {required bool isFinal}) {
-    recognizedText.value = words;
-    if (!isFinal || _finalDelivered) return;
+    if (!isFinal) {
+      recognizedText.value = words;
+      if (words.trim().isNotEmpty) _lastPartial = words;
+      if (kDebugMode) debugPrint('[STT] Kısmi: "$words"');
+      return;
+    }
+    if (_finalDelivered) {
+      recognizedText.value = words;
+      return;
+    }
     _finalDelivered = true;
-    finalResult.value = SttFinalResult(_sessionId, words);
+    final text = pickFinalText(words, _lastPartial);
+    if (kDebugMode && text != words) {
+      debugPrint('[STT] Nihai eksik geldi: "$words" → kısmi kullanıldı');
+    }
+    recognizedText.value = text;
+    finalResult.value = SttFinalResult(_sessionId, text);
   }
 
   Future<void> stopListening() async {
@@ -118,4 +136,20 @@ class SttService extends GetxService {
     _speech.cancel();
     super.onClose();
   }
+}
+
+/// Nihai sonucu seçer. Bazı Android cihazlarda Google tanıma, cümle
+/// ortasında kısa bir duraksama olunca nihai sonuçta yalnızca son parçayı
+/// ("lütfen") veya boş metin gönderir; ekranda görünen kısmi sonuç ise
+/// cümlenin tamamıdır. Bu durumda kısmi sonuç kullanılır.
+@visibleForTesting
+String pickFinalText(String finalText, String lastPartial) {
+  String norm(String t) =>
+      t.toLowerCase().replaceAll(RegExp(r'[.,!?;:]'), '').trim();
+  final f = norm(finalText);
+  final p = norm(lastPartial);
+  if (p.isEmpty) return finalText;
+  if (f.isEmpty) return lastPartial;
+  if (p.length > f.length && p.endsWith(f)) return lastPartial;
+  return finalText;
 }

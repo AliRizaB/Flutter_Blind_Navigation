@@ -26,6 +26,27 @@ enum TurnDirection {
   }
 }
 
+/// Bağlantının sonunda (hedef düğüme varınca) hedefin kapısı nerede?
+///
+/// NFC etiketi yalnızca kimlik verir; kullanıcının hangi yönden geldiğini
+/// bilemez. Bu yüzden kapı tarafı düğüme değil, o düğüme varılan
+/// bağlantıya yazılır: A → C ile gelince sağda olan kapı, öbür uçtan
+/// gelince solda kalır.
+enum DoorSide {
+  left('left', 'solunuzdaki kapı'),
+  right('right', 'sağınızdaki kapı'),
+  front('front', 'karşınızdaki kapı');
+
+  final String dbValue;
+  final String phrase;
+
+  const DoorSide(this.dbValue, this.phrase);
+
+  /// Bilinmeyen veya boş değer `null` döner (kapı tarafı söylenmez).
+  static DoorSide? fromDb(String? value) =>
+      DoorSide.values.where((e) => e.dbValue == value).firstOrNull;
+}
+
 class NodeConnections {
   final int? id;
   final int startNodeId;
@@ -41,6 +62,12 @@ class NodeConnections {
   /// 180 altı, 270 solu. Eski verilerde `null`.
   final int? heading;
 
+  /// Hedefe bu bağlantıyla varınca kapının tarafı; bilinmiyorsa `null`.
+  final DoorSide? doorSide;
+
+  /// Bu yolda okunacak uyarı ("Dikkat: eşik var"); yoksa `null`.
+  final String? note;
+
   NodeConnections({
     this.id,
     required this.startNodeId,
@@ -48,6 +75,8 @@ class NodeConnections {
     required this.distance,
     required this.direction,
     this.heading,
+    this.doorSide,
+    this.note,
   });
 
   factory NodeConnections.fromMap(Map<String, dynamic> map) {
@@ -58,6 +87,11 @@ class NodeConnections {
       distance: (map[DBConstants.distanceMeters] as num).toDouble(),
       direction: TurnDirection.fromDb(map[DBConstants.direction] as String),
       heading: map[DBConstants.heading] as int?,
+      doorSide: DoorSide.fromDb(map[DBConstants.doorSide] as String?),
+      note: switch ((map[DBConstants.connectionNote] as String?)?.trim()) {
+        null || '' => null,
+        final n => n,
+      },
     );
   }
 
@@ -69,6 +103,8 @@ class NodeConnections {
       DBConstants.distanceMeters: distance,
       DBConstants.direction: direction.toDb(),
       if (heading != null) DBConstants.heading: heading,
+      if (doorSide != null) DBConstants.doorSide: doorSide!.dbValue,
+      if (note != null) DBConstants.connectionNote: note,
     };
   }
 }

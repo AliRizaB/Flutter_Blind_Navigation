@@ -25,6 +25,17 @@ abstract class DBConstants {
   static const String distanceMeters = 'distance_meters';
   static const String direction = 'direction';
   static const String heading = 'heading';
+  static const String doorSide = 'door_side';
+  static const String connectionNote = 'connection_note';
+
+  // Settings table (anahtar-değer: konuşma hızı, adım uzunluğu)
+  static const String settingsTable = 'settings';
+  static const String settingKey = 'key';
+  static const String settingValue = 'value';
+
+  /// Sesli navigasyon dalının eski sürüm 3'ündeki nokta uyarısı. Artık
+  /// `arrival_note`'a taşınır; yalnızca geçişte okunur.
+  static const String legacyNodeNote = 'node_note';
 }
 
 class DatabaseService extends GetxService {
@@ -38,7 +49,12 @@ class DatabaseService extends GetxService {
   ///   etiketsiz ara nokta). `nodes` tablosuna `node_key`, `plan_code`,
   ///   `node_kind`, `facing_heading`, `transition_group`;
   ///   `node_connections` tablosuna `heading` eklendi.
-  static const int schemaVersion = 3;
+  /// - 4: iki dalın birleşimi. `node_connections` tablosuna `door_side`
+  ///   (hedefe varınca kapının tarafı) ve `connection_note` (yol uyarısı);
+  ///   `settings` tablosu (konuşma hızı, adım uzunluğu). Sesli navigasyon
+  ///   dalının farklı sürüm 3'ü (`node_note`, zorunlu `node_nfc_id`) de
+  ///   buradan güncel şemaya taşınır; `node_note` → `arrival_note`.
+  static const int schemaVersion = 4;
 
   static Database? _db;
 
@@ -112,6 +128,15 @@ class DatabaseService extends GetxService {
       '${DBConstants.heading} INTEGER CHECK '
       '(${DBConstants.heading} BETWEEN 0 AND 359)';
 
+  static const _doorSideColumnSql =
+      '${DBConstants.doorSide} TEXT CHECK '
+      "(${DBConstants.doorSide} IN ('left', 'right', 'front'))";
+
+  static const _settingsTableSql =
+      'CREATE TABLE IF NOT EXISTS ${DBConstants.settingsTable} ('
+      '${DBConstants.settingKey} TEXT PRIMARY KEY, '
+      '${DBConstants.settingValue} TEXT NOT NULL)';
+
   static const _nodesNfcIndexSql =
       'CREATE INDEX idx_nodes_nfc ON ${DBConstants.nodeTable} '
       '(${DBConstants.nodeNfcId})';
@@ -132,6 +157,8 @@ class DatabaseService extends GetxService {
           'up_elevator', 'down_elevator'
         )),
         $_headingColumnSql,
+        $_doorSideColumnSql,
+        ${DBConstants.connectionNote} TEXT,
 
         FOREIGN KEY(${DBConstants.startNodeId}) REFERENCES ${DBConstants.nodeTable} (${DBConstants.nodeId}) ON DELETE CASCADE,
         FOREIGN KEY(${DBConstants.destinationNodeId}) REFERENCES ${DBConstants.nodeTable} (${DBConstants.nodeId}) ON DELETE CASCADE
@@ -143,6 +170,7 @@ class DatabaseService extends GetxService {
     await db.execute(
       'CREATE INDEX idx_conn_start ON ${DBConstants.connectionTable} (${DBConstants.startNodeId})',
     );
+    await db.execute(_settingsTableSql);
   }
 
   /// Var olan kurulumları veri silmeden taşır. sqflite bunu bir transaction
@@ -154,16 +182,19 @@ class DatabaseService extends GetxService {
   ) async {
     if (oldVersion < 2) await _addMissingNodeColumns(db);
     if (oldVersion < 3) await _upgradeToV3(db);
+    if (oldVersion < 4) await _upgradeToV4(db);
+  }
+
+  static Future<Set<String>> _columns(DatabaseExecutor db, String table) async {
+    final info = await db.rawQuery('PRAGMA table_info($table)');
+    return {for (final row in info) row['name'] as String};
   }
 
   /// `nodes` tablosuna eksik sütunları ekler. Sürüm 1 iki farklı biçimde
   /// dağıtıldığı için her sütun ayrı ayrı kontrol edilir. Var olan sütun ve
   /// satırlara dokunulmaz; eski satırlarda yeni sütunlar `NULL` kalır.
   static Future<void> _addMissingNodeColumns(DatabaseExecutor db) async {
-    final info = await db.rawQuery(
-      'PRAGMA table_info(${DBConstants.nodeTable})',
-    );
-    final existing = {for (final row in info) row['name'] as String};
+    final existing = await _columns(db, DBConstants.nodeTable);
     const columns = {
       DBConstants.nodeArrivalNote: 'TEXT',
       DBConstants.nodeFloor: 'INTEGER',
@@ -183,7 +214,13 @@ class DatabaseService extends GetxService {
   /// adlandırma. Yabancı anahtarlar bu sırada kapalıdır ([openOptions]);
   /// `node_connections` satırları aynı kimliklere bağlı kalır ve sonunda
   /// `foreign_key_check` ile doğrulanır.
+  ///
+  /// Sesli navigasyon dalının sürüm 2/3'ü `floor`/`door_number` içermez ve
+  /// `node_note` taşır: eksik sütunlar önce eklenir, `node_note` boş olmayan
+  /// `arrival_note` yoksa ona kopyalanır.
   static Future<void> _upgradeToV3(DatabaseExecutor db) async {
+    await _addMissingNodeColumns(db);
+    final before = await _columns(db, DBConstants.nodeTable);
     const temp = 'nodes_v3';
     const copied = [
       DBConstants.nodeId,
@@ -194,18 +231,34 @@ class DatabaseService extends GetxService {
       DBConstants.nodeDoorNumber,
     ];
     final columns = copied.join(', ');
+    final source = before.contains(DBConstants.legacyNodeNote)
+        ? copied
+              .map(
+                (c) => c == DBConstants.nodeArrivalNote
+                    ? 'COALESCE(${DBConstants.nodeArrivalNote}, '
+                          "NULLIF(TRIM(${DBConstants.legacyNodeNote}), ''))"
+                    : c,
+              )
+              .join(', ')
+        : columns;
     await db.execute(_nodesTableSql(temp));
     await db.execute(
       'INSERT INTO $temp ($columns) '
-      'SELECT $columns FROM ${DBConstants.nodeTable}',
+      'SELECT $source FROM ${DBConstants.nodeTable}',
     );
     await db.execute('DROP TABLE ${DBConstants.nodeTable}');
     await db.execute('ALTER TABLE $temp RENAME TO ${DBConstants.nodeTable}');
     await db.execute(_nodesNfcIndexSql);
 
-    await db.execute(
-      'ALTER TABLE ${DBConstants.connectionTable} ADD COLUMN $_headingColumnSql',
-    );
+    if (!(await _columns(
+      db,
+      DBConstants.connectionTable,
+    )).contains(DBConstants.heading)) {
+      await db.execute(
+        'ALTER TABLE ${DBConstants.connectionTable} '
+        'ADD COLUMN $_headingColumnSql',
+      );
+    }
 
     final broken = await db.rawQuery('PRAGMA foreign_key_check');
     if (broken.isNotEmpty) {
@@ -213,5 +266,29 @@ class DatabaseService extends GetxService {
         'Sürüm 3 geçişi sonrası yabancı anahtar hatası: $broken',
       );
     }
+  }
+
+  /// Sürüm 4: kapı tarafı, yol uyarısı ve ayarlar tablosu. Sesli navigasyon
+  /// dalının sürüm 3'ünden gelen kurulumda `nodes` henüz güncel değildir
+  /// (`node_key` yok); önce sürüm 3 dönüşümü uygulanır. Her sütun ayrı
+  /// kontrol edilir: o dalda `door_side` ve `connection_note` zaten vardır.
+  static Future<void> _upgradeToV4(DatabaseExecutor db) async {
+    if (!(await _columns(
+      db,
+      DBConstants.nodeTable,
+    )).contains(DBConstants.nodeKey)) {
+      await _upgradeToV3(db);
+    }
+    final existing = await _columns(db, DBConstants.connectionTable);
+    for (final (column, sql) in [
+      (DBConstants.doorSide, _doorSideColumnSql),
+      (DBConstants.connectionNote, '${DBConstants.connectionNote} TEXT'),
+    ]) {
+      if (existing.contains(column)) continue;
+      await db.execute(
+        'ALTER TABLE ${DBConstants.connectionTable} ADD COLUMN $sql',
+      );
+    }
+    await db.execute(_settingsTableSql);
   }
 }

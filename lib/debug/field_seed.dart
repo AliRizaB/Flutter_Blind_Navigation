@@ -104,12 +104,20 @@ class SeedConnection {
   /// [direction] `forward` olarak saklanır.
   final int? heading;
 
+  /// Hedefe bu bağlantıyla varınca kapının tarafı (`door_side`).
+  final DoorSide? doorSide;
+
+  /// Bu yolda okunacak uyarı (`note`, ör. "Dikkat: eşik var").
+  final String? note;
+
   const SeedConnection({
     required this.fromKey,
     required this.toKey,
     required this.distanceMeters,
     required this.direction,
     this.heading,
+    this.doorSide,
+    this.note,
   });
 }
 
@@ -374,6 +382,8 @@ const _connectionFields = {
   'direction',
   'heading',
   'two_way',
+  'door_side',
+  'note',
 };
 
 bool _isPlaceholder(String value) => value.contains('<') || value.contains('>');
@@ -655,6 +665,24 @@ List<SeedConnection> _parseConnection(
       'dönüşü "direction" ile hesaplanamaz).',
     );
   }
+  final rawDoor = raw['door_side'];
+  final door = rawDoor is String ? DoorSide.fromDb(rawDoor) : null;
+  if (rawDoor != null && door == null) {
+    errors.add(
+      '$label: geçersiz kapı tarafı "$rawDoor". "door_side" şunlardan biri '
+      'olmalı: ${DoorSide.values.map((d) => d.dbValue).join(', ')}.',
+    );
+  }
+  final rawNote = raw['note'];
+  if (rawNote != null && rawNote is! String) {
+    errors.add('$label: "note" metin olmalı.');
+  }
+  final note = rawNote is String && rawNote.trim().isNotEmpty
+      ? rawNote.trim()
+      : null;
+  if (note != null && _isPlaceholder(note)) {
+    errors.add('$label: "note" yer tutucu olarak kalmış: "$note".');
+  }
   if (errors.length != before) return const [];
   final meters = (distance as num).toDouble();
   final forward = SeedConnection(
@@ -663,6 +691,8 @@ List<SeedConnection> _parseConnection(
     distanceMeters: meters,
     direction: direction ?? TurnDirection.forward,
     heading: heading,
+    doorSide: door,
+    note: note,
   );
   if (twoWay != true) return [forward];
   return [
@@ -673,6 +703,9 @@ List<SeedConnection> _parseConnection(
       distanceMeters: meters,
       direction: TurnDirection.forward,
       heading: (heading! + 180) % 360,
+      // Uyarı iki yönde de geçerlidir; kapı tarafı yalnızca yazılan yönde
+      // bilinir.
+      note: note,
     ),
   ];
 }
@@ -962,6 +995,8 @@ Future<FieldSeedReport> applyFieldSeed(
           distance: c.distanceMeters,
           direction: c.direction,
           heading: c.heading,
+          doorSide: c.doorSide,
+          note: c.note,
         ).toMap(),
       );
       connectionsInserted++;
@@ -969,7 +1004,9 @@ Future<FieldSeedReport> applyFieldSeed(
     } else if ((existing[DBConstants.distanceMeters] as num).toDouble() ==
             c.distanceMeters &&
         existing[DBConstants.direction] == c.direction.dbValue &&
-        existing[DBConstants.heading] == c.heading) {
+        existing[DBConstants.heading] == c.heading &&
+        existing[DBConstants.doorSide] == c.doorSide?.dbValue &&
+        existing[DBConstants.connectionNote] == c.note) {
       connectionsUnchanged++;
     } else {
       await db.update(
@@ -979,6 +1016,10 @@ Future<FieldSeedReport> applyFieldSeed(
           DBConstants.direction: c.direction.dbValue,
           if (c.heading != null || existing[DBConstants.heading] != null)
             DBConstants.heading: c.heading,
+          if (c.doorSide != null || existing[DBConstants.doorSide] != null)
+            DBConstants.doorSide: c.doorSide?.dbValue,
+          if (c.note != null || existing[DBConstants.connectionNote] != null)
+            DBConstants.connectionNote: c.note,
         },
         where: '${DBConstants.connectionId} = ?',
         whereArgs: [existing[DBConstants.connectionId]],

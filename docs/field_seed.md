@@ -37,7 +37,7 @@ verisi yüklemek için kullanılır. Release sürümünde hiçbir şey yapmaz.
 | `nfc_uid` | hayır | Etiketin UID'si; uygulamanın debug günlüğündeki `[NFC] ... Eşleştirme UID: ...` satırından **birebir** kopyalanmalı. Dosyada tekil olmalı. Yoksa nokta etiketsiz yüklenir (etiket sonra bağlanır). |
 | `floor` | evet | Kat, tam sayı. Zemin kat `0`. |
 | `door_number` | hayır | Kapı numarası, **metin** olarak (tırnak içinde): `"0102"`, `"B-12"`. |
-| `arrival_note` | hayır | Hedefe varınca ad ile birlikte okunan ek not. |
+| `arrival_note` | hayır | Etiket okutulunca ("Konumunuz: …") ve hedefe varınca ad ile birlikte okunan ek not veya uyarı ("Dikkat: kapı ağır"). |
 | `plan_code` | hayır | Kat planındaki kod (ör. `MA-Z-4`); yalnızca referans, okunmaz. |
 | `kind` | hayır* | `room`, `entrance`, `elevator`, `stairs`, `waypoint`. `waypoint` etiketsiz ara noktadır: UID alamaz, sesli hedef olamaz. |
 | `facing` | hayır* | Kullanıcı türün tarif ettiği duruştayken ("kapıya sırtınızı verin") baktığı plan yönü, 0–359. |
@@ -57,6 +57,8 @@ iki yönlü bir koridor için iki ayrı satır yazın veya (`heading` ile)
 | `direction` | `from` noktasında yapılacak sabit hareket: `forward`, `left`, `right`, `backward`, `up_stairs`, `down_stairs`, `up_elevator`, `down_elevator`. |
 | `heading` | `direction` yerine: bağlantı boyunca yürüme yönü, plan derecesi (0 planın üstü, 90 sağı, 180 altı, 270 solu). Sağ/sol, ardışık yönlerden yürüyüş yönüne göre hesaplanır ve "yaklaşık" metre ile okunur. Bir dosyada ya hep `heading` ya hep `direction` kullanılır. |
 | `two_way` | Yalnızca `heading` ile: ters yönü (yön + 180°) de oluşturur. |
+| `door_side` | İsteğe bağlı: `to` noktasına bu yoldan varınca kapının tarafı: `left`, `right`, `front`. Varışta söylenir ("sağınızdaki kapı"). `two_way` ile yalnızca yazılan yöne uygulanır. |
+| `note` | İsteğe bağlı: bu adımda okunan uyarı ("Dikkat: eşik var"). `two_way` ile iki yöne de uygulanır. |
 
 Kat değişimi `heading` kullanan dosyada bağlantıyla değil `transition`
 grubuyla tanımlanır. Merdiven/asansör için mesafe girilmez; kullanıcı diğer
@@ -148,7 +150,7 @@ dosyada verilirse yükleme reddedilir.
 
 ## Veritabanı sürümü
 
-Şema sürümü 3'tür (`DatabaseService.schemaVersion`). Eski kurulumlar ilk
+Şema sürümü 4'tür (`DatabaseService.schemaVersion`). Eski kurulumlar ilk
 açılışta veri silinmeden taşınır:
 
 - 1 → 2: `nodes` tablosuna `floor` ve `door_number`, eksikse `arrival_note`.
@@ -156,6 +158,10 @@ açılışta veri silinmeden taşınır:
   yeniden kurulur; bağlantılar korunur). `nodes` tablosuna `node_key`
   (UNIQUE), `plan_code`, `node_kind`, `facing_heading`, `transition_group`;
   `node_connections` tablosuna `heading` eklenir.
+- 3 → 4: `node_connections` tablosuna `door_side` ve `connection_note`,
+  `settings` tablosu (konuşma hızı, adım uzunluğu). Sesli navigasyon dalının
+  kendi sürüm 3'üyle açılmış bir telefonda (`node_note`, zorunlu UID) önce
+  2 → 3 dönüşümü uygulanır ve `node_note` `arrival_note`'a taşınır.
 
 Eski satırlarda yeni sütunlar boş (`NULL`) kalır. Yabancı anahtarlar
 `onOpen`'da açılır (geçiş sırasında kapalıdır).

@@ -48,3 +48,6 @@ app.*.map.json
 /tool/field_seed.json
 # A Blok pilot etiket UID'leri (gerçek değerler); bkz. docs/pilot_a_blok.md
 /tool/pilot_uids.json
+
+# Gradle raporları (derleme çıktısı)
+/android/build/
