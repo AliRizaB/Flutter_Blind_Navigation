@@ -30,6 +30,22 @@ class FullRouteCommand extends VoiceCommand {
   const FullRouteCommand();
 }
 
+/// "Talimat", "Talimatı baştan söyle": rotanın talimatlarını baştan, her
+/// seferinde tek adım okur.
+class StepByStepCommand extends VoiceCommand {
+  const StepByStepCommand();
+}
+
+/// "Tamam", "Sonraki", "Devam et": bir sonraki talimat.
+class NextStepCommand extends VoiceCommand {
+  const NextStepCommand();
+}
+
+/// "Önceki adım": bir önceki talimat.
+class PreviousStepCommand extends VoiceCommand {
+  const PreviousStepCommand();
+}
+
 /// Konuşma hızı: -1 yavaş, 0 normal, +1 hızlı.
 class SpeechRateCommand extends VoiceCommand {
   final int change;
@@ -73,6 +89,18 @@ VoiceCommand? parseVoiceCommand(String text) {
       (w.contains('hangi') &&
           _any(w, (x) => x.startsWith('oda') || x.startsWith('yer')))) {
     return const ListPlacesCommand();
+  }
+  // "Sonraki adım" içinde "adım" geçer; adım uzunluğundan ve "tüm
+  // yolu"ndan önce denenir.
+  if (_any(w, (x) => x.startsWith('talimat'))) {
+    return const StepByStepCommand();
+  }
+  if (_any(w, (x) => x.startsWith('sonraki')) ||
+      (w.length <= 3 && (w.contains('tamam') || w.contains('devam')))) {
+    return const NextStepCommand();
+  }
+  if (_any(w, (x) => x.startsWith('önceki'))) {
+    return const PreviousStepCommand();
   }
   if (_any(
         w,

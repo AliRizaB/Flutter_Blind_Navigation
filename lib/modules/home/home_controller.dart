@@ -125,6 +125,16 @@ abstract class RouteMessages {
       "NFC'yi açın.";
   static const nfcMissing = 'Bu telefonda NFC yok. Konum kartları okunamaz.';
   static const nfcOn = 'NFC açıldı. Konum kartlarını okutabilirsiniz.';
+  static const stepByStepHint = 'Hazır olunca "tamam" deyin.';
+  static const notHeardRetry = 'Sizi duyamadım. Lütfen tekrar söyleyin.';
+  static const notHeard =
+      'Sizi duyamadım. Tekrar denemek için mikrofona dokunun.';
+  static const notHeardStep =
+      'Sizi duyamadım. Hazır olunca mikrofona dokunup "tamam" deyin.';
+  static const lastStep = 'Bu son adım.';
+  static const noMoreSteps =
+      'Başka adım yok. Son adımı tekrar duymak için "tekrar et" deyin.';
+  static const firstStepAlready = 'İlk adımdasınız.';
   static const stepAsk =
       'Adım uzunluğunu santim olarak söyleyin. Örneğin: adımım 65 santim.';
 
@@ -197,6 +207,15 @@ class _RouteOutcome {
   final NavigationNode? legTarget;
   final String? nextStep;
 
+  /// Özet ve ipucu satırları hariç, tek tek okunan talimatlar.
+  final List<String> steps;
+
+  /// Kartı okutulacak ilk noktaya varan talimatın sırası ([steps] içinde).
+  final int? cardStep;
+
+  /// İlk talimattan sonra "tamam" bekleniyor mu (mikrofon açılır)?
+  final bool waitsOk;
+
   /// Hedef başka kattayken sunulan asansör/merdiven seçenekleri.
   final List<TransitionOption> options;
 
@@ -215,6 +234,9 @@ class _RouteOutcome {
     this.meters,
     this.legTarget,
     this.nextStep,
+    this.steps = const [],
+    this.cardStep,
+    this.waitsOk = false,
     this.options = const [],
     this.transitionGroup,
     this.floorChangeAt,
@@ -302,6 +324,12 @@ class HomeController extends GetxController with WidgetsBindingObserver {
   double? _remainingMeters;
   String? _nextStep;
 
+  /// Geçerli rotanın adımları ve "adım adım" modunda okunan adımın sırası
+  /// (`null`: mod kapalı). Yeni rota hesaplanınca mod kapanır.
+  List<String> _routeSteps = const [];
+  int? _cardStep;
+  int? _stepIndex;
+
   /// Kısmi eşleşen ve onay bekleyen hedef.
   NavigationNode? _pendingConfirm;
 
@@ -315,11 +343,16 @@ class HomeController extends GetxController with WidgetsBindingObserver {
 
   Worker? _tagWorker;
   Worker? _speechWorker;
+  Worker? _noSpeechWorker;
 
   /// Her yeni istekte ve etiket okunuşunda artar; geç biten eski bir işlem
   /// bu sayı değiştiyse sonucunu yazmaz.
   int _routeRequest = 0;
   int _lastSttSession = 0;
+
+  /// Art arda kaç dinleme hiçbir söz duymadan bitti. İlkinde mikrofon bir
+  /// kez kendiliğinden yeniden açılır; bir söz duyulunca sıfırlanır.
+  int _missedListens = 0;
 
   /// Kullanıcı taramayı kendisi kapattıysa uygulama öne gelince yeniden
   /// başlatılmaz.
@@ -334,6 +367,7 @@ class HomeController extends GetxController with WidgetsBindingObserver {
     _tagWorker = ever<int>(_nfc.tagReadCount, _onTagRead);
     // Yalnızca nihai STT sonuçları dinlenir; kısmi sonuçlar rota başlatmaz.
     _speechWorker = ever<SttFinalResult?>(_stt.finalResult, _onFinalSpeech);
+    _noSpeechWorker = ever<int>(_stt.noSpeechCount, (_) => _onNoSpeech());
 
     // Görme engelli kullanıcı "NFC taramasını başlat" düğmesini aramak
     // zorunda kalmasın: tarama uygulama açılınca başlar. NFC kapalıysa
@@ -369,6 +403,7 @@ class HomeController extends GetxController with WidgetsBindingObserver {
   /// bitmesi beklenir (kendi sesimiz tanınmasın), ardından titreşimle
   /// konuşma zamanı bildirilir.
   Future<void> toggleListening() async {
+    _missedListens = 0;
     await _tts.stop();
     if (!_stt.isListening.value && _stt.isAvaliable.value) {
       await _speakAndWait(RouteMessages.listening);
@@ -523,16 +558,62 @@ class HomeController extends GetxController with WidgetsBindingObserver {
     // Aynı oturumun sonucu ikinci kez gelirse ikinci anons başlamaz.
     if (result == null || result.sessionId <= _lastSttSession) return;
     _lastSttSession = result.sessionId;
+    _missedListens = 0;
     if (kDebugMode) {
       // Saha denemesi için: eşleştirmeye giden metnin birebir hâli.
       debugPrint('[STT] Duyulan: "${result.text}"');
     }
-    unawaited(handleSpeech(result.text));
+    unawaited(_handleHeard(result.text, result.alternatives));
+  }
+
+  /// Tanıyıcının tahminlerinden anlaşılır olanı seçip işler.
+  Future<void> _handleHeard(String text, List<String> alternatives) async {
+    final chosen = alternatives.isEmpty
+        ? text
+        : await bestHeard([text, ...alternatives]);
+    if (kDebugMode && chosen != text) {
+      debugPrint('[STT] Diğer tahmin kullanıldı: "$chosen"');
+    }
+    await handleSpeech(chosen);
+  }
+
+  /// Tahminler arasından (en olasıdan başlayarak) anlaşılır olanı seçer:
+  /// önce beklenen evet/hayır cevabı, asansör/merdiven seçimi, bir sesli
+  /// komut veya tam eşleşen bir yer adı; yoksa kısmi eşleşen bir yer adı
+  /// (onay sorulur). Hiçbiri değilse en olası tahmin.
+  ///
+  /// Google tanıma bazen yer adını ilk tahminde yanlış yazar ama doğrusu
+  /// diğer tahminlerdedir.
+  @visibleForTesting
+  Future<String> bestHeard(List<String> heard) async {
+    List<NavigationNode> nodes;
+    try {
+      nodes = await _repository().findAll();
+    } catch (_) {
+      nodes = const [];
+    }
+    String? partial;
+    for (final t in heard) {
+      if ((_pendingConfirm != null && parseYesNo(t) != null) ||
+          matchTransitionChoice(t, transitionOptions) != null ||
+          parseVoiceCommand(t) != null) {
+        return t;
+      }
+      switch (matchDestination(t, nodes)) {
+        case DestinationFound(exact: true):
+          return t;
+        case DestinationFound():
+          partial ??= t;
+        default:
+          break;
+      }
+    }
+    return partial ?? heard.first;
   }
 
   /// Nihai STT metnini işler: önce bekleyen onay sorusu (evet/hayır), sonra
-  /// sesli komutlar, en son hedef olarak.
-  @visibleForTesting
+  /// sesli komutlar, en son hedef olarak. Geliştirici ekranındaki komut
+  /// düğmeleri de bunu çağırır.
   Future<void> handleSpeech(String text) async {
     final pending = _pendingConfirm;
     if (pending != null) {
@@ -563,6 +644,12 @@ class HomeController extends GetxController with WidgetsBindingObserver {
         await _listPlaces();
       case FullRouteCommand():
         await _fullRoute();
+      case StepByStepCommand():
+        await _speakStep(0, intro: true);
+      case NextStepCommand():
+        await _speakStep(_stepIndex == null ? 0 : _stepIndex! + 1);
+      case PreviousStepCommand():
+        await _speakStep((_stepIndex ?? 0) - 1);
       case SpeechRateCommand(:final change):
         await _changeRate(change, thenRepeat: isRepeatCommand(text));
       case StepLengthCommand(:final meters):
@@ -570,6 +657,31 @@ class HomeController extends GetxController with WidgetsBindingObserver {
       case null:
         await requestRouteTo(text);
     }
+  }
+
+  /// Geliştirici ekranı için yolculuğun anlık durumu ("Adım verisi").
+  /// Kullanıcıya okunmaz.
+  List<String> debugSnapshot() {
+    final step = _stepIndex;
+    final steps = _routeSteps;
+    String meters(double? m) => m == null ? '-' : '${m.toStringAsFixed(1)} m';
+    return [
+      'Konum: ${currentNode.value?.name ?? '-'} (${locationStatus.value.name})',
+      'Hedef: ${destination.value?.name ?? '-'}',
+      'Rota durumu: ${routeStatus.value.name}',
+      'Talimat: ${step == null ? '-' : '${step + 1} / ${steps.length}'}',
+      'Kartlı noktaya varan talimat: '
+          '${_cardStep == null ? '-' : _cardStep! + 1}',
+      'Bu parçanın varışı: ${_legTarget?.name ?? '-'}',
+      'Kalan: ${meters(_remainingMeters)}',
+      'Geçiş grubu: ${_transitionGroup ?? '-'}',
+      'Adım uzunluğu: ${(_stepLength * 100).round()} cm',
+      'Konuşma hızı: ${_tts.rate.toStringAsFixed(2)}',
+      'Art arda duyulmayan dinleme: $_missedListens',
+      'Onay bekleyen hedef: ${_pendingConfirm?.name ?? '-'}',
+      for (final (i, s) in steps.indexed)
+        '${i == step ? '▶' : ' '} ${stepSentence(i, s)}',
+    ];
   }
 
   /// "Tekrar" içeren cümle bir yer adını da açıkça söylüyorsa ("toplantı
@@ -591,6 +703,21 @@ class HomeController extends GetxController with WidgetsBindingObserver {
   /// "Tekrar et": rota kartında bir sonuç varsa onun anonsunu, yoksa son
   /// söyleneni yeniden seslendirir.
   Future<void> repeatRoute() async {
+    final step = _stepIndex;
+    if (step != null && step < _routeSteps.length) {
+      if (step == 0 && _lastPublished.isNotEmpty) {
+        // Henüz "tamam" denmedi: özetle birlikte ilk anons tekrarlanır.
+        final waits = stepSpeech(_routeSteps, 0, cardStep: _cardStep).waitsOk;
+        if (waits) {
+          await _askAndListen(_routeRequest, _lastPublished);
+        } else {
+          await _say(_lastPublished);
+        }
+        return;
+      }
+      await _speakStep(step);
+      return;
+    }
     final text = routeLines.isNotEmpty ? _lastPublished : _lastAnnouncement;
     if (text.isEmpty || routeStatus.value == RouteStatus.processing) {
       await _say(RouteMessages.nothingToRepeat);
@@ -610,8 +737,12 @@ class HomeController extends GetxController with WidgetsBindingObserver {
       node.arrivalNote,
     );
     final target = destination.value;
-    if (target != null && _nextStep != null) {
-      text += ' Hedef: ${spokenPlaceName(target.name)}. $_nextStep';
+    final step = _stepIndex;
+    final next = step != null && step < _routeSteps.length
+        ? _routeSteps[step]
+        : _nextStep;
+    if (target != null && next != null) {
+      text += ' Hedef: ${spokenPlaceName(target.name)}. $next';
     }
     await _say(text);
   }
@@ -654,6 +785,66 @@ class HomeController extends GetxController with WidgetsBindingObserver {
       return;
     }
     await _say(routeLines.join(' '));
+  }
+
+  /// Rotanın [index]. talimatını tek başına okur. Kart noktasına veya
+  /// hedefe varmıyorsa ardından mikrofon açılır ve "tamam" beklenir.
+  /// Sınırın dışındaysa kullanıcı uyarılır ve bulunulan adım korunur.
+  Future<void> _speakStep(int index, {bool intro = false}) async {
+    final steps = _routeSteps;
+    if (routeStatus.value != RouteStatus.found || steps.isEmpty) {
+      await _say(RouteMessages.noActiveRoute);
+      return;
+    }
+    if (index >= steps.length) {
+      _stepIndex = steps.length - 1;
+      await _say(RouteMessages.noMoreSteps);
+      return;
+    }
+    final first = index < 0;
+    final i = first ? 0 : index;
+    _stepIndex = i;
+    final step = stepSpeech(steps, i, cardStep: _cardStep);
+    final text = [
+      if (first) RouteMessages.firstStepAlready,
+      if (intro) 'Toplam ${steps.length} adım.',
+      step.text,
+    ].join(' ');
+    if (step.waitsOk) {
+      await _askAndListen(_routeRequest, text);
+    } else {
+      await _say(text);
+    }
+  }
+
+  /// Mikrofon hiçbir söz tanımadan kapandı. İlk seferde "tekrar söyleyin"
+  /// denip mikrofon bir kez daha açılır; yine duyulmazsa ne yapılacağı
+  /// söylenir ve mikrofon kapalı kalır. "Tekrar et" son anonsu okumaya
+  /// devam eder.
+  Future<void> _onNoSpeech() async {
+    if (_missedListens++ == 0) {
+      try {
+        await _stt.stopListening();
+      } catch (_) {}
+      await _speakAndWait(RouteMessages.notHeardRetry);
+      if (!_stt.isAvaliable.value) return;
+      await _beforeListening();
+      if (!_stt.isListening.value) await _stt.toggleListening();
+      return;
+    }
+    _missedListens = 0;
+    final step = _stepIndex;
+    final waitingOk =
+        routeStatus.value == RouteStatus.found &&
+        step != null &&
+        step < _routeSteps.length &&
+        stepSpeech(_routeSteps, step, cardStep: _cardStep).waitsOk;
+    try {
+      await _stt.stopListening();
+    } catch (_) {}
+    unawaited(
+      _speak(waitingOk ? RouteMessages.notHeardStep : RouteMessages.notHeard),
+    );
   }
 
   /// Konuşma hızını değiştirir ve kaydeder. [thenRepeat] ise ("daha yavaş
@@ -866,6 +1057,9 @@ class HomeController extends GetxController with WidgetsBindingObserver {
     _remainingMeters = outcome.meters;
     _legTarget = outcome.legTarget;
     _nextStep = outcome.nextStep;
+    _routeSteps = outcome.steps;
+    _cardStep = outcome.cardStep;
+    _stepIndex = null;
   }
 
   void _clearNavigation() {
@@ -878,6 +1072,9 @@ class HomeController extends GetxController with WidgetsBindingObserver {
     _remainingMeters = null;
     _legTarget = null;
     _nextStep = null;
+    _routeSteps = const [];
+    _cardStep = null;
+    _stepIndex = null;
   }
 
   /// [start]'tan [target]'a rota hesaplar. Hedef başka kattaysa
@@ -998,27 +1195,23 @@ class HomeController extends GetxController with WidgetsBindingObserver {
       ];
     }
 
-    // Seste: özet + ilk etiketli noktaya kadarki adımlar.
-    var upTo = stepTargets.indexWhere((n) => n?.nfcId != null);
-    if (upTo < 0) upTo = stepTargets.length - 1;
-    final more = upTo < stepTargets.length - 1;
-    final spokenSteps = more
-        ? steps.sublist(1, upTo + 2)
-        : steps.sublist(1); // Son adımdan sonraki ipucu satırı dahil.
-    final multi = stepTargets.length > 1;
-    final hint = multi
+    // Seste: özet + ilk talimat; sonrakiler "tamam" denince tek tek okunur.
+    var cardStep = stepTargets.indexWhere((n) => n?.nfcId != null);
+    if (cardStep < 0) cardStep = stepTargets.length - 1;
+    final stepLines = _stepLines(
+      steps.sublist(1),
+      plainArrivalHint,
+      canGuide(route, start),
+    );
+    final firstStep = stepSpeech(stepLines, 0, cardStep: cardStep);
+    final hint = stepTargets.length > 1
         ? RouteMessages.repeatHintMulti
         : RouteMessages.repeatHint;
 
     return _RouteOutcome(
       status,
       [...steps, hint],
-      spoken: [
-        steps.first,
-        ...spokenSteps,
-        if (more) RouteMessages.continueHint,
-        hint,
-      ].join(' '),
+      spoken: '${steps.first} ${firstStep.text}',
       nodeIds: {
         start.id!,
         for (final c in route.connections) c.destinationNodeId,
@@ -1027,8 +1220,25 @@ class HomeController extends GetxController with WidgetsBindingObserver {
       meters: route.totalDistanceMeters,
       legTarget: legTarget,
       nextStep: steps.length > 1 ? steps[1] : null,
+      steps: stepLines,
+      cardStep: cardStep,
+      waitsOk: firstStep.waitsOk,
       transitionGroup: transitionGroup,
     );
+  }
+
+  /// Adım adım okunacak satırlar. Düz rotada ayrı satır olan varış ipucu
+  /// son adıma eklenir; plan yönlü rotada zaten son adımın içindedir.
+  List<String> _stepLines(
+    List<String> lines,
+    String? arrivalHint,
+    bool guided,
+  ) {
+    if (guided || arrivalHint == null || lines.length < 2) return lines;
+    return [
+      ...lines.sublist(0, lines.length - 2),
+      '${lines[lines.length - 2]} ${lines.last}',
+    ];
   }
 
   /// Hedef başka kattayken: seçim istemi, seçilen geçişe rota veya (geçiş
@@ -1121,7 +1331,10 @@ class HomeController extends GetxController with WidgetsBindingObserver {
   }) async {
     final lines = [?header, ...outcome.lines];
     final spoken = [?header, outcome.spokenText].join(' ');
-    if (outcome.status == RouteStatus.chooseTransition) {
+    if (outcome.status == RouteStatus.found && outcome.steps.isNotEmpty) {
+      if (request == _routeRequest) _stepIndex = 0;
+    }
+    if (outcome.status == RouteStatus.chooseTransition || outcome.waitsOk) {
       if (request != _routeRequest) return;
       routeStatus.value = outcome.status;
       routeLines.assignAll(lines);
@@ -1165,10 +1378,11 @@ class HomeController extends GetxController with WidgetsBindingObserver {
     unawaited(_speak(text));
   }
 
-  /// Seslendirir ve bitmesini bekler (sonra mikrofon açılacaksa).
+  /// Seslendirir ve ses gerçekten bitene kadar bekler (sonra mikrofon
+  /// açılacaksa; bkz. [TtsService.speakAndWait]).
   Future<void> _speakAndWait(String text) async {
     try {
-      await _tts.speak(text).timeout(const Duration(seconds: 8));
+      await _tts.speakAndWait(text);
     } catch (_) {
       // TTS çalışmasa da akış sürer.
     }
@@ -1193,6 +1407,48 @@ class HomeController extends GetxController with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _tagWorker?.dispose();
     _speechWorker?.dispose();
+    _noSpeechWorker?.dispose();
     super.onClose();
   }
+}
+
+/// "Adım adım" modunda okunan adım cümlesi: "2. adım: ...". Plan yönlü
+/// rotalarda satırın kendi numarası ("2. ...") çıkarılır.
+@visibleForTesting
+String stepSentence(int index, String line) =>
+    '${index + 1}. adım: ${line.replaceFirst(RegExp(r'^\d+\.\s*'), '')}';
+
+/// [steps] listesindeki [index]. talimatın okunuşu. Son talimat "Bu son
+/// adım." ile, kart noktasına ([cardStep]) varan talimat "kartı okutunca
+/// devam edeceğim" ile biter; ikisinde de "tamam" beklenmez ([waitsOk]).
+/// İlk talimatta "tamam" ipucu verilir. Tek talimatlı rotada numara
+/// okunmaz.
+@visibleForTesting
+({String text, bool waitsOk}) stepSpeech(
+  List<String> steps,
+  int index, {
+  int? cardStep,
+}) {
+  if (steps.length == 1) {
+    // Tek talimat: numara ve "son adım" gereksiz.
+    return (
+      text: '${steps.single} ${RouteMessages.repeatHint}',
+      waitsOk: false,
+    );
+  }
+  final last = index == steps.length - 1;
+  final atCard = index == cardStep && !last;
+  final waitsOk = !last && !atCard;
+  return (
+    text: [
+      stepSentence(index, steps[index]),
+      if (last)
+        RouteMessages.lastStep
+      else if (atCard)
+        RouteMessages.continueHint
+      else if (index == 0)
+        RouteMessages.stepByStepHint,
+    ].join(' '),
+    waitsOk: waitsOk,
+  );
 }

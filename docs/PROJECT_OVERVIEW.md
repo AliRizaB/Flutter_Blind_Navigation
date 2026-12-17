@@ -28,11 +28,17 @@ of work, and what we suggest doing next.
 4. **Confirm if needed.** If only part of a name was recognized, the phone asks
    *"Hedef: Toplantı Odası 1. Doğru mu? Evet veya hayır deyin."* and opens the
    mic by itself for the answer. If the full name was said, it doesn't ask.
-5. **Walk to the next card.** The phone reads the summary and the steps **up to
-   the next point that has a card**, for example *"İlk önce 5 metre (yaklaşık 8
-   adım) düz ilerleyin. Sonraki nokta: Toplantı Odası 1. Oradaki kartı
-   okutunca devam edeceğim."* Untagged corridor points (waypoints, e.g. "P101
-   kapısı") are read in the same breath, since there is nothing to scan there.
+5. **Follow the instructions one at a time.** The phone reads the summary and
+   **only the first instruction**, e.g. *"1. adım: Giriş kapısına sırtınızı
+   verin. Yaklaşık 4,5 metre düz ilerleyin. Sonraki nokta: 2 numaralı giriş
+   kavşağı. Hazır olunca "tamam" deyin."*, then opens the mic. Saying
+   *"tamam"* reads the next instruction and opens the mic again. The
+   instruction that reaches a point with a card ends with *"Oradaki kartı
+   okutunca devam edeceğim."* and the mic stays closed; the route continues
+   when that card is scanned. The last instruction ends with *"Bu son adım."*
+   If the mic hears nothing, the phone says *"Sizi duyamadım. Hazır olunca
+   mikrofona dokunup "tamam" deyin."* A one-instruction route is read
+   without numbering.
    The screen shows every step. With plan headings (A Blok pilot) the first
    step tells the user how to stand: *"Giriş kapısına sırtınızı verin. Sola
    dönün ve yaklaşık 7 metre ilerleyin."*
@@ -56,6 +62,9 @@ of work, and what we suggest doing next.
 |---|---|
 | *Tekrar et*, *Anlamadım, bir daha tekrar eder misin?* | Repeats the last announcement |
 | *Tüm yolu söyle* | Reads every step of the current route |
+| *Tamam*, *Sonraki*, *Devam et* | Reads the next instruction (talimat); after the last one says there are no more |
+| *Talimat*, *Talimatı baştan söyle* | Starts the instructions again from step 1 (with the step count) |
+| *Önceki adım* | Reads the previous instruction; *Tekrar et* repeats the current one |
 | *Neredeyim?*, *Burası neresi?* | Current location, its warning, destination and next step |
 | *Ne kadar kaldı?* | Remaining distance in meters and footsteps |
 | *Hangi odalar var?* | Lists all registered places |

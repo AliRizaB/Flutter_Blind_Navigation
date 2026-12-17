@@ -144,6 +144,7 @@ class FakeStt extends SttService {
 
   FakeStt(this.log) {
     isAvaliable.value = true;
+    noSpeechGrace = Duration.zero;
   }
 
   @override
@@ -160,13 +161,17 @@ class FakeStt extends SttService {
   }
 
   /// Tam bir dinleme oturumu: kısmi sonuçlar, ardından nihai sonuç.
-  void say(String text, {List<String> partials = const []}) {
+  void say(
+    String text, {
+    List<String> partials = const [],
+    List<String> alternatives = const [],
+  }) {
     beginSession();
     isListening.value = true;
     for (final p in partials) {
       handleResult(p, isFinal: false);
     }
-    handleResult(text, isFinal: true);
+    handleResult(text, isFinal: true, alternatives: alternatives);
   }
 }
 
@@ -228,6 +233,11 @@ class FakeTts extends TtsService {
     log.add('tts.speak');
     spoken.add(text);
   }
+
+  /// Gerçek servis konuşmanın bitmesini ve yankı payını bekler; testte
+  /// bekleme yoktur.
+  @override
+  Future<void> speakAndWait(String text) => speak(text);
 
   @override
   Future<void> stop() async {

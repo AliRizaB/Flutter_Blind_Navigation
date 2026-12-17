@@ -29,9 +29,10 @@ const _aToC = [
   RouteMessages.repeatHintMulti,
 ];
 
-/// Çok adımlı rotada seste yalnızca özet + sıradaki adım okunur.
+/// Seste özet + yalnızca ilk talimat okunur. Gerçek kartlarda her nokta
+/// kartlı olduğundan ilk talimat bir kart noktasında biter.
 String _spokenMulti(List<String> lines) =>
-    [lines[0], lines[1], RouteMessages.continueHint, lines.last].join(' ');
+    [lines[0], '1. adım: ${lines[1]}', RouteMessages.continueHint].join(' ');
 
 /// Gerçek kartlarla uçtan uca akış: kart okut → hedefi söyle → (kısmi
 /// eşleşmede onayla) → rota seslendirilir → yolda kart okut → yeniden

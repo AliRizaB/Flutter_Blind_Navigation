@@ -76,10 +76,90 @@ void main() {
       expect(stt.finalResult.value!.text, 'toplantı odasına');
     });
 
-    test('hiç konuşulmadıysa nihai sonuç boş kalır', () {
-      stt.beginSession();
-      stt.handleResult('', isFinal: true);
-      expect(stt.finalResult.value!.text, '');
+    group('hiçbir şey anlaşılmadı', () {
+      const grace = Duration(milliseconds: 20);
+      Future<void> waitGrace() =>
+          Future<void>.delayed(grace + const Duration(milliseconds: 20));
+
+      setUp(() => stt.noSpeechGrace = grace);
+
+      test('boş veya yalnızca noktalama nihai sonuç: sonuç yok, bildirim '
+          'var', () {
+        stt.beginSession();
+        stt.handleResult(' . ', isFinal: true);
+        expect(stt.finalResult.value, isNull);
+        expect(stt.noSpeechCount.value, 1);
+      });
+
+      test('sonuç gelmeden "done" veya hata: bekleme sonunda bir kez '
+          'bildirilir', () async {
+        stt.beginSession();
+        stt.handleError('error_no_match');
+        stt.handleStatus('done');
+        expect(stt.noSpeechCount.value, 0, reason: 'önce geç sonuç beklenir');
+        await waitGrace();
+        expect(stt.noSpeechCount.value, 1);
+
+        stt.beginSession();
+        stt.handleStatus('done');
+        await waitGrace();
+        expect(stt.noSpeechCount.value, 2);
+      });
+
+      test('telefonda görülen: "done" nihai sonuçtan ÖNCE gelir; sonuç '
+          'işlenir, "duyamadım" denmez', () async {
+        stt.beginSession();
+        stt.handleStatus('done'); // Eklentinin "doneNoResult"u.
+        stt.handleResult('kütüphane', isFinal: true);
+        await waitGrace();
+        expect(stt.finalResult.value!.text, 'kütüphane');
+        expect(stt.noSpeechCount.value, 0);
+      });
+
+      test('nihai hiç gelmez ama kısmi duyulduysa kısmi kullanılır', () async {
+        stt.beginSession();
+        stt.handleResult('kütüp', isFinal: false);
+        stt.handleError('error_client');
+        await waitGrace();
+        expect(stt.finalResult.value!.text, 'kütüp');
+        expect(stt.noSpeechCount.value, 0);
+      });
+
+      test('sonuç geldiyse "done" bildirim yapmaz', () async {
+        stt.beginSession();
+        stt.handleResult('kütüphane', isFinal: true);
+        stt.handleStatus('done');
+        stt.handleError('error_client'); // Sonuçtan sonra gelen hata.
+        await waitGrace();
+        expect(stt.noSpeechCount.value, 0);
+      });
+
+      test('mikrofonu uygulama kapattıysa bildirim yok', () async {
+        stt.beginSession();
+        stt.handleStatus('done');
+        await stt.stopListening();
+        stt.handleResult('', isFinal: true);
+        await waitGrace();
+        expect(stt.noSpeechCount.value, 0);
+      });
+
+      test('yeni oturum eski oturumun beklemesini iptal eder', () async {
+        stt.beginSession();
+        stt.handleStatus('done');
+        stt.beginSession();
+        await waitGrace();
+        expect(stt.noSpeechCount.value, 0);
+      });
+
+      test('diğer tahminler: boşlar ve tekrarlar atılır', () {
+        stt.beginSession();
+        stt.handleResult(
+          'Kütüphane',
+          isFinal: true,
+          alternatives: ['kütüphane', ' . ', 'kötü hane', 'Kötü hane'],
+        );
+        expect(stt.finalResult.value!.alternatives, ['kötü hane']);
+      });
     });
 
     group('pickFinalText', () {

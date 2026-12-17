@@ -43,6 +43,27 @@ void main() {
       expectCommand<RepeatCommand>(t);
     }
 
+    for (final t in ['Talimat', 'talimatı baştan söyle', 'Talimatları oku']) {
+      expectCommand<StepByStepCommand>(t);
+    }
+    for (final t in [
+      'Tamam',
+      'tamam.',
+      'Sonraki',
+      'Sonraki adım',
+      'devam et',
+      'sonrakini söyle',
+    ]) {
+      expectCommand<NextStepCommand>(t);
+    }
+    for (final t in ['Önceki adım', 'öncekini söyle']) {
+      expectCommand<PreviousStepCommand>(t);
+    }
+
+    test('"adım" tek başınaysa yine adım uzunluğu', () {
+      expect(parseVoiceCommand('adımım 70 santim'), isA<StepLengthCommand>());
+    });
+
     test('konuşma hızı', () {
       expect(
         (parseVoiceCommand('Daha yavaş konuş') as SpeechRateCommand).change,

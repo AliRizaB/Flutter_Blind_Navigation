@@ -44,6 +44,33 @@ class TtsService extends GetxService {
     await _flutterTts.speak(text);
   }
 
+  /// Hoparlörün son hecesi ve yankısı mikrofona girmesin diye konuşma
+  /// bittikten sonra beklenen süre.
+  static const echoTail = Duration(milliseconds: 500);
+
+  /// [text]'i seslendirir ve ses gerçekten bitene kadar bekler; ardından
+  /// [echoTail] kadar daha bekler. Sonrasında mikrofon açılacaksa kullanılır:
+  /// uygulama kendi sesini komut olarak duymasın.
+  ///
+  /// Uzun metinler (asansör/merdiven seçimi, yavaş konuşma) eski sabit
+  /// 8 sn sınırını aşıyordu ve mikrofon konuşma sürerken açılıyordu. Sınır
+  /// artık metnin uzunluğuna ve konuşma hızına göre hesaplanır; bazı TTS
+  /// motorları `speak`'ten erken döndüğü için [isSpeaking] de beklenir.
+  Future<void> speakAndWait(String text) async {
+    if (text.trim().isEmpty) return;
+    final limit = speechTimeLimit(text, _rate);
+    final clock = Stopwatch()..start();
+    try {
+      await speak(text).timeout(limit);
+    } catch (_) {
+      // Süre aşıldı veya TTS hatası: aşağıda yine durum beklenir.
+    }
+    while (isSpeaking.value && clock.elapsed < limit) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    await Future<void>.delayed(echoTail);
+  }
+
   /// Konuşma hızını [minRate]–[maxRate] arasına sınırlayıp uygular.
   Future<void> setRate(double rate) async {
     _rate = rate.clamp(minRate, maxRate).toDouble();
@@ -54,4 +81,13 @@ class TtsService extends GetxService {
     await _flutterTts.stop();
     isSpeaking.value = false;
   }
+}
+
+/// [text]'in [rate] hızında en fazla ne kadar süreceği (cömert tahmin).
+/// Türkçe TTS normal hızda (0.5) saniyede ~12 karakter okur; hız yarıya
+/// inince süre iki katına çıkar.
+Duration speechTimeLimit(String text, double rate) {
+  final charsPerSecond = 10 * (rate / TtsService.defaultRate);
+  final seconds = 3 + text.length / charsPerSecond;
+  return Duration(milliseconds: (seconds * 1000).ceil());
 }

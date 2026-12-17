@@ -227,14 +227,22 @@ void main() {
             '4. Sağa dönün ve yaklaşık 7 metre (yaklaşık 11 adım) ilerleyin. Varış noktası: Zemin kat sağ asansör. Etiketi okutun; kat değiştirme talimatı verilecek.',
           ]),
         ]);
-        // Yoldaki ilk etiketli nokta (Sağ giriş) kadarı seslendirilir.
+        // Özet + yalnızca ilk talimat; sonraki "tamam" ile okunur.
         expect(
           tts.spoken.last,
           allOf(
-            contains('Sonraki nokta: Sağ giriş.'),
-            isNot(contains('4. Sağa dönün')),
-            contains(RouteMessages.continueHint),
+            contains('1. adım: Kapıya sırtınızı verin.'),
+            isNot(contains('Sağa dönün')),
+            endsWith(RouteMessages.stepByStepHint),
           ),
+        );
+        // 3. talimat ilk kartlı noktaya (Sağ giriş) varır: orada durulur.
+        await say('tamam');
+        await say('tamam');
+        expect(
+          tts.spoken.last,
+          '3. adım: Sola dönün ve yaklaşık 4,5 metre (yaklaşık 7 adım) '
+          'ilerleyin. Sonraki nokta: Sağ giriş. ${RouteMessages.continueHint}',
         );
         expect(target(), 'P214');
       },
@@ -330,14 +338,58 @@ void main() {
             '3. Sola dönün ve yaklaşık 13,8 metre (yaklaşık 21 adım) ilerleyin. Varış noktası: P104. Kapıdaki etiketi okutun.',
           ]),
         );
-        // Ara noktalar etiketsiz: hedefe kadarki tüm adımlar seslendirilir.
-        expect(tts.spoken.last, lines().join(' '));
+        // Özet + ilk talimat; her "tamam" bir sonrakini okur ve mikrofonu
+        // yeniden açar. Son talimattan sonra mikrofon açılmaz.
+        expect(
+          tts.spoken.last,
+          '${lines()[0]} 1. adım: Giriş kapısına sırtınızı verin. Yaklaşık '
+          '4,5 metre (yaklaşık 7 adım) düz ilerleyin. Sonraki nokta: 2 '
+          'numaralı giriş kavşağı. ${RouteMessages.stepByStepHint}',
+        );
+        expect(stt.isListening.value, isTrue);
+
+        await say('tamam');
+        expect(
+          tts.spoken.last,
+          '2. adım: Sağa dönün ve yaklaşık 2,5 metre (yaklaşık 4 adım) '
+          'ilerleyin. Sonraki nokta: P101 koridoru köşesi.',
+        );
+        expect(stt.isListening.value, isTrue);
+
+        await say('tamam');
+        expect(
+          tts.spoken.last,
+          '3. adım: Sola dönün ve yaklaşık 13,8 metre (yaklaşık 21 adım) '
+          'ilerleyin. Varış noktası: P104. Kapıdaki etiketi okutun. '
+          '${RouteMessages.lastStep}',
+        );
+        expect(stt.isListening.value, isFalse);
 
         await scan('P104');
         expect(status(), RouteStatus.arrived);
         expect(lines(), ['Hedefe ulaştınız: P104.']);
       },
     );
+
+    test('"tamam" beklenirken hiçbir şey duyulmazsa ne yapılacağı '
+        'söylenir', () async {
+      await scan('Z_SAG_GIRIS');
+      await say('P104');
+      expect(stt.isListening.value, isTrue);
+
+      stt.handleStatus('done'); // Sessizlik: sonuçsuz bitti.
+      await settle();
+      expect(tts.spoken.last, RouteMessages.notHeardRetry);
+      expect(stt.isListening.value, isTrue, reason: 'bir kez yeniden dinler');
+
+      stt.handleStatus('done'); // Yine sessiz.
+      await settle();
+      expect(tts.spoken.last, RouteMessages.notHeardStep);
+
+      // Kullanıcı mikrofona dokunup "tamam" der: 2. talimat.
+      await say('tamam');
+      expect(tts.spoken.last, startsWith('2. adım: '));
+    });
 
     test(
       'P104 → P114 1 numaralı giriş kavşağından geçer; yoldaki ve yol dışındaki etiketler hedefi korur',

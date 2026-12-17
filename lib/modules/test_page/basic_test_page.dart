@@ -14,10 +14,11 @@ class BasicTestPage extends GetView<BasicTestController> {
         backgroundColor: theme.colorScheme.primaryContainer,
       ),
 
-      body: Padding(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(8.0),
         child: Column(
           spacing: 16,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
@@ -115,9 +116,105 @@ class BasicTestPage extends GetView<BasicTestController> {
                 }),
               ],
             ),
+            const Divider(),
+            const _VoiceCommandsSection(),
+            const Divider(),
+            const _StepDataSection(),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Sesli komutları konuşmadan denemek için düğmeler ve serbest metin.
+class _VoiceCommandsSection extends GetView<BasicTestController> {
+  const _VoiceCommandsSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        Semantics(
+          header: true,
+          child: Text('Sesli komutlar (konuşmadan)', style: text.titleMedium),
+        ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (label, phrase) in BasicTestController.voiceCommands)
+              Semantics(
+                button: true,
+                label: 'Komut gönder: $phrase',
+                excludeSemantics: true,
+                child: OutlinedButton(
+                  onPressed: () => controller.sendCommand(phrase),
+                  child: Text(label),
+                ),
+              ),
+          ],
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: controller.commandInput,
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                  labelText: 'Komut veya hedef yazın (ör. P104)',
+                ),
+                onSubmitted: (_) => controller.sendTypedCommand(),
+              ),
+            ),
+            const SizedBox(width: 8),
+            ElevatedButton(
+              onPressed: controller.sendTypedCommand,
+              child: const Text('Gönder'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// "Adım verisi": konum, hedef, talimat sırası ve tüm talimatlar.
+class _StepDataSection extends GetView<BasicTestController> {
+  const _StepDataSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text('Adım verisi', style: text.titleMedium),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Adım verisini yenile',
+              icon: const Icon(Icons.refresh),
+              onPressed: controller.refreshStepData,
+            ),
+          ],
+        ),
+        Obx(
+          () => SelectableText(
+            controller.stepData.join('\n'),
+            style: text.bodyMedium?.copyWith(fontFamily: 'monospace'),
+          ),
+        ),
+      ],
     );
   }
 }

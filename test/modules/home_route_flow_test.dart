@@ -25,12 +25,12 @@ const _kutuphaneLines = [
   RouteMessages.repeatHintMulti,
 ];
 
-/// Seste yalnızca özet + sıradaki adım (sonraki adım kartta söylenir).
+/// Seste özet + yalnızca ilk talimat. Koridor A kartlı olduğu için ilk
+/// talimat orada durur; sonraki talimat kart okutulunca söylenir.
 final _kutuphaneSpoken = [
   _kutuphaneLines[0],
-  _kutuphaneLines[1],
+  '1. adım: ${_kutuphaneLines[1]}',
   RouteMessages.continueHint,
-  RouteMessages.repeatHintMulti,
 ].join(' ');
 
 void main() {
@@ -87,6 +87,75 @@ void main() {
       expect(controller.routeLines, _kutuphaneLines);
       expect(tts.spoken, [_kutuphaneSpoken]);
       expect(log, ['stt.stop', 'tts.speak']);
+    });
+
+    group('talimatlar', () {
+      Future<void> say(String text) async {
+        stt.say(text);
+        await settle();
+      }
+
+      Future<void> routeToKutuphane() async {
+        await scanTag(girisUid);
+        await say('kütüphane');
+        tts.spoken.clear();
+      }
+
+      final step1 =
+          '1. adım: ${_kutuphaneLines[1]} ${RouteMessages.continueHint}';
+      final step2 = '2. adım: ${_kutuphaneLines[2]} ${RouteMessages.lastStep}';
+
+      test('kart noktasında "tamam" beklenmez, mikrofon açılmaz', () async {
+        await scanTag(girisUid);
+        await say('kütüphane');
+        expect(log.last, 'tts.speak');
+        expect(stt.isListening.value, isFalse);
+      });
+
+      test('"talimat" baştan, "tamam" sonrakini okur', () async {
+        await routeToKutuphane();
+
+        await say('talimat');
+        expect(tts.spoken.single, 'Toplam 2 adım. $step1');
+
+        await say('tamam');
+        expect(tts.spoken.last, step2);
+
+        await say('tamam');
+        expect(tts.spoken.last, RouteMessages.noMoreSteps);
+      });
+
+      test('"tekrar et" o anki adımı, "önceki" bir öncekini okur', () async {
+        await routeToKutuphane();
+        await say('tekrar et');
+        expect(tts.spoken.last, _kutuphaneSpoken, reason: 'ilk anons');
+
+        await say('sonraki adım');
+        await say('tekrar et');
+        expect(tts.spoken.last, step2);
+
+        await say('önceki adım');
+        expect(tts.spoken.last, step1);
+
+        await say('önceki adım');
+        expect(tts.spoken.last, '${RouteMessages.firstStepAlready} $step1');
+      });
+
+      test('rota yokken etkin rota olmadığı söylenir', () async {
+        await say('talimat');
+        expect(tts.spoken, [RouteMessages.noActiveRoute]);
+      });
+
+      test('yeni etiket okununca sıra yeni rotanın başına döner', () async {
+        await routeToKutuphane();
+        await say('tamam');
+        nfc.reportTag(koridorUid);
+        await settle();
+        final announced = tts.spoken.last;
+
+        await say('tekrar et');
+        expect(tts.spoken.last, announced);
+      });
     });
 
     test(
@@ -158,13 +227,65 @@ void main() {
       expect(connectionQueries(), 0);
     });
 
-    test('boş nihai sonuç: hedef anlaşılamadı', () async {
+    test('boş nihai sonuç: duyulamadığı söylenir, rota değişmez', () async {
       await scanTag(girisUid);
       stt.say(' . ');
       await settle();
 
-      expect(controller.routeStatus.value, RouteStatus.emptyDestination);
-      expect(controller.routeLines, [RouteMessages.emptyDestination]);
+      expect(controller.routeStatus.value, RouteStatus.idle);
+      expect(tts.spoken, [RouteMessages.notHeardRetry]);
+    });
+
+    test('hiçbir şey duyulmazsa mikrofon bir kez yeniden açılır; ikincide '
+        'ne yapılacağı söylenir', () async {
+      stt.beginSession();
+      stt.handleError('error_speech_timeout');
+      await settle();
+      expect(tts.spoken, [RouteMessages.notHeardRetry]);
+      expect(log.last, 'stt.listen');
+
+      log.clear();
+      stt.handleStatus('done'); // Yeniden açılan dinleme de sessiz bitti.
+      await settle();
+      expect(tts.spoken.last, RouteMessages.notHeard);
+      expect(log, isNot(contains('stt.listen')));
+    });
+
+    test('ikinci denemede duyulursa normal işlenir', () async {
+      await scanTag(girisUid);
+      stt.beginSession();
+      stt.handleStatus('done');
+      await settle();
+
+      stt.say('kütüphane');
+      await settle();
+      expect(controller.routeStatus.value, RouteStatus.found);
+    });
+
+    group('diğer tahminler', () {
+      test('ilk tahmin anlaşılmazsa yer adı olan tahmin kullanılır', () async {
+        await scanTag(girisUid);
+        stt.say('küt hane', alternatives: ['kötü hane', 'kütüphane']);
+        await settle();
+
+        expect(controller.routeStatus.value, RouteStatus.found);
+        expect(controller.destination.value?.name, 'Kütüphane');
+      });
+
+      test('ilk tahmin anlaşılırsa o kullanılır', () async {
+        await scanTag(girisUid);
+        stt.say('kütüphane', alternatives: ['tekrar et']);
+        await settle();
+        expect(controller.destination.value?.name, 'Kütüphane');
+      });
+
+      test('komut olan tahmin de seçilir ("tamam")', () async {
+        expect(await controller.bestHeard(['taman', 'tamam']), 'tamam');
+      });
+
+      test('hiçbiri anlaşılmazsa en olası tahmin işlenir', () async {
+        expect(await controller.bestHeard(['uzay', 'uzay istasyonu']), 'uzay');
+      });
     });
 
     test('başlangıç hedefle aynı (Türkçe büyük İ ile)', () async {

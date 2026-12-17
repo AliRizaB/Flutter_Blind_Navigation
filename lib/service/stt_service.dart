@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:speech_to_text/speech_to_text.dart';
@@ -10,7 +12,15 @@ class SttFinalResult {
   final int sessionId;
   final String text;
 
-  const SttFinalResult(this.sessionId, this.text);
+  /// Tanıyıcının diğer tahminleri (en olasıdan başlayarak; [text] hariç).
+  /// En iyi tahmin bir komut veya yer adı değilse bunlar denenir.
+  final List<String> alternatives;
+
+  const SttFinalResult(
+    this.sessionId,
+    this.text, [
+    this.alternatives = const [],
+  ]);
 }
 
 class SttService extends GetxService {
@@ -27,9 +37,24 @@ class SttService extends GetxService {
   final Rxn<SttFinalResult> finalResult = Rxn<SttFinalResult>();
   final RxString statusMessage = 'Başlatılamadı'.obs;
 
+  /// Bir dinleme oturumu hiçbir söz tanınmadan bittiğinde artar (sessizlik,
+  /// eşleşme yok, tanıma hatası veya boş nihai sonuç). Uygulamanın kendisi
+  /// mikrofonu kapattıysa artmaz. Kullanıcıya "duyamadım" demek için.
+  final RxInt noSpeechCount = 0.obs;
+
   String _turkishLocaleId = 'tr_TR';
   int _sessionId = 0;
   bool _finalDelivered = false;
+
+  /// Oturum sürüyor mu (sonuç, hata veya kapatma ile biter)?
+  bool _sessionOpen = false;
+
+  /// Sonuçsuz "done"/hata geldikten sonra nihai sonucun gecikerek gelmesi
+  /// için beklenen süre. Eklenti Android'de konuşma bittikten sonra bir
+  /// zamanlayıcıyla "done" gönderir; nihai metin bundan sonra gelebilir.
+  @visibleForTesting
+  Duration noSpeechGrace = const Duration(seconds: 2);
+  Timer? _noSpeechTimer;
 
   /// Oturumdaki son boş olmayan kısmi sonuç; nihai sonuç eksik gelirse
   /// yerine kullanılır (bkz. [pickFinalText]).
@@ -40,10 +65,12 @@ class SttService extends GetxService {
       onStatus: (status) {
         statusMessage.value = status;
         isListening.value = _speech.isListening;
+        handleStatus(status);
       },
       onError: (error) {
         statusMessage.value = "Hata: ${error.errorMsg}";
         isListening.value = false;
+        handleError(error.errorMsg);
       },
     );
 
@@ -84,8 +111,11 @@ class SttService extends GetxService {
         listenFor: const Duration(seconds: 30),
         pauseFor: const Duration(seconds: 3),
       ),
-      onResult: (result) =>
-          handleResult(result.recognizedWords, isFinal: result.finalResult),
+      onResult: (result) => handleResult(
+        result.recognizedWords,
+        isFinal: result.finalResult,
+        alternatives: [for (final a in result.alternates) a.recognizedWords],
+      ),
     );
     isListening.value = true;
   }
@@ -95,7 +125,10 @@ class SttService extends GetxService {
   @visibleForTesting
   void beginSession() {
     _sessionId++;
+    _noSpeechTimer?.cancel();
+    _noSpeechTimer = null;
     _finalDelivered = false;
+    _sessionOpen = true;
     _lastPartial = '';
     recognizedText.value = '';
   }
@@ -104,7 +137,11 @@ class SttService extends GetxService {
   /// günceller; nihai sonuç oturum başına bir kez [finalResult]'a yazılır
   /// (eklenti aynı nihai sonucu iki kez bildirse bile).
   @visibleForTesting
-  void handleResult(String words, {required bool isFinal}) {
+  void handleResult(
+    String words, {
+    required bool isFinal,
+    List<String> alternatives = const [],
+  }) {
     if (!isFinal) {
       recognizedText.value = words;
       if (words.trim().isNotEmpty) _lastPartial = words;
@@ -116,15 +153,78 @@ class SttService extends GetxService {
       return;
     }
     _finalDelivered = true;
+    _noSpeechTimer?.cancel();
+    _noSpeechTimer = null;
+    final open = _sessionOpen;
+    _sessionOpen = false;
     final text = pickFinalText(words, _lastPartial);
+    if (!hasWords(text)) {
+      recognizedText.value = '';
+      // Uygulama mikrofonu kendisi kapattıysa "duyamadım" denmez.
+      if (open) _reportNoSpeech('boş sonuç');
+      return;
+    }
     if (kDebugMode && text != words) {
       debugPrint('[STT] Nihai eksik geldi: "$words" → kısmi kullanıldı');
     }
     recognizedText.value = text;
-    finalResult.value = SttFinalResult(_sessionId, text);
+    final others = <String>[];
+    for (final a in alternatives) {
+      final t = a.trim();
+      if (hasWords(t) &&
+          t.toLowerCase() != text.trim().toLowerCase() &&
+          !others.any((o) => o.toLowerCase() == t.toLowerCase())) {
+        others.add(t);
+      }
+    }
+    if (kDebugMode && others.isNotEmpty) {
+      debugPrint('[STT] Diğer tahminler: $others');
+    }
+    finalResult.value = SttFinalResult(_sessionId, text, others);
   }
 
+  /// Eklentinin durum bildirimi. Sonuç gelmeden `done` geldiyse oturum
+  /// sonuçsuz bitmiş olabilir; kısa bir süre geç gelen sonuç beklenir.
+  @visibleForTesting
+  void handleStatus(String status) {
+    if (status == SpeechToText.doneStatus) _maybeNoSpeech('oturum bitti');
+  }
+
+  /// Tanıma hatası (ör. `error_no_match`, `error_speech_timeout`). Bazı
+  /// cihazlar sonuçtan hemen önce/sonra da hata bildirir; bu yüzden karar
+  /// için kısa bir süre beklenir.
+  @visibleForTesting
+  void handleError(String message) => _maybeNoSpeech(message);
+
+  void _maybeNoSpeech(String reason) {
+    if (!_sessionOpen || _finalDelivered || _noSpeechTimer != null) return;
+    final session = _sessionId;
+    _noSpeechTimer = Timer(noSpeechGrace, () {
+      _noSpeechTimer = null;
+      if (session != _sessionId || !_sessionOpen || _finalDelivered) return;
+      if (hasWords(_lastPartial)) {
+        // Nihai sonuç hiç gelmedi ama konuşma duyulmuştu: kısmi sonuç
+        // kullanılır.
+        if (kDebugMode) debugPrint('[STT] Nihai gelmedi; kısmi kullanıldı');
+        handleResult(_lastPartial, isFinal: true);
+        return;
+      }
+      _sessionOpen = false;
+      _reportNoSpeech(reason);
+    });
+  }
+
+  void _reportNoSpeech(String reason) {
+    if (kDebugMode) debugPrint('[STT] Hiçbir şey anlaşılmadı ($reason)');
+    noSpeechCount.value++;
+  }
+
+  /// Mikrofonu kapatır. Uygulama kapattığı için oturum "duyulamadı"
+  /// sayılmaz.
   Future<void> stopListening() async {
+    _sessionOpen = false;
+    _noSpeechTimer?.cancel();
+    _noSpeechTimer = null;
     if (_speech.isListening) {
       await _speech.stop();
       isListening.value = false;
@@ -133,10 +233,15 @@ class SttService extends GetxService {
 
   @override
   void onClose() {
+    _noSpeechTimer?.cancel();
     _speech.cancel();
     super.onClose();
   }
 }
+
+/// Metinde harf veya rakam var mı (yalnızca boşluk/noktalama değil)?
+bool hasWords(String text) =>
+    RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(text);
 
 /// Nihai sonucu seçer. Bazı Android cihazlarda Google tanıma, cümle
 /// ortasında kısa bir duraksama olunca nihai sonuçta yalnızca son parçayı
