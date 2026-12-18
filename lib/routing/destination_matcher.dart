@@ -253,15 +253,45 @@ const _titleWords = {
   'görevlisi',
 };
 
+/// Oda kodu olmayan adlarda atlanan unvanlar (noktasız ve açık yazılmış
+/// hâlleriyle): "Profesör Ali Veli'nin Odası" → "Ali Veli'nin Odası".
+const _spelledTitles = {
+  'prof',
+  'profesör',
+  'doç',
+  'doçent',
+  'dr',
+  'doktor',
+  'öğr',
+  'üyesi',
+  'arş',
+  'gör',
+  'görevlisi',
+};
+
+/// Addaki unvan sözcüklerini atar. Son sözcük unvan olsa da kalır ("Oda
+/// Doktor" gibi bir ad boş kalmasın). Unvan yoksa ad değişmez.
+String withoutTitles(String name) {
+  final words = name.trim().split(RegExp(r'\s+'));
+  final kept = <String>[
+    for (final (i, w) in words.indexed)
+      if (i == words.length - 1 ||
+          !_spelledTitles.contains(normalizePlaceName(w)))
+        w,
+  ];
+  return kept.join(' ');
+}
+
 /// Kişi adından sonra gelen iyelik eki ("Koç'un odası" → "Koç").
 final _possessive = RegExp(r"['’](n?[ıiuü]n|n[ıiuü]n)$");
 
 /// Uzun oda adının seçenek olarak okunan kısa hâli: oda kodu ve kişilerin
 /// adı, unvansız. "P104 Arş. Gör. Oğuzhan Arı odası, Arş. Gör. Burak
 /// Arslan odası" → "P104 (Oğuzhan Arı ve Burak Arslan)". Oda kodu veya
-/// kişi adı yoksa ad olduğu gibi kalır. Veri değişmez; belirsizlik
-/// seçeneklerinde ve rota adımlarında okunur (tam ad listede ve onay
-/// sorusunda kalır).
+/// kişi adı yoksa ad, unvanları atılarak ([withoutTitles]) kalır. Veri
+/// değişmez; uygulamanın söylediği her yer adı bu kısa hâldir (onay, konum,
+/// varış, rota adımları). Tam ad yalnızca listede ve geliştirici ekranında
+/// görünür.
 String shortPlaceName(String name) {
   final trimmed = name.trim();
   final space = trimmed.indexOf(' ');
@@ -269,7 +299,7 @@ String shortPlaceName(String name) {
   final code = trimmed.substring(0, space);
   if (!_roomCode.hasMatch(normalizePlaceName(code)) ||
       _roomCodeNumber(normalizePlaceName(code)) == null) {
-    return spokenPlaceName(trimmed);
+    return spokenPlaceName(withoutTitles(trimmed));
   }
   final people = <String>[];
   for (final part in trimmed.substring(space + 1).split(',')) {
@@ -286,7 +316,7 @@ String shortPlaceName(String name) {
       words.removeLast();
       isPerson = true;
     }
-    if (!isPerson) return spokenPlaceName(trimmed);
+    if (!isPerson) return spokenPlaceName(withoutTitles(trimmed));
     if (words.isEmpty) continue;
     words[words.length - 1] = words.last.replaceFirst(_possessive, '');
     people.add(words.join(' '));

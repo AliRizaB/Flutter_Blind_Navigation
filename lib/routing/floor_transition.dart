@@ -23,13 +23,24 @@ class TransitionOption {
   /// Başlangıçtan [here]'e yürüyüş rotası; başlangıç [here] ise boş.
   final RouteResult route;
 
+  /// Hedef kattaki [there]'den hedefe yürüyüş; hedef verilmediyse veya
+  /// o katta yol yoksa `null`. Yolculuğun başında toplam mesafe için.
+  final RouteResult? onward;
+
   const TransitionOption({
     required this.group,
     required this.kind,
     required this.here,
     required this.there,
     required this.route,
+    this.onward,
   });
+
+  /// İki kattaki yürüyüşün toplamı (kat değişimi hariç); [onward]
+  /// bilinmiyorsa `null`.
+  double? get tripMeters => onward == null
+      ? null
+      : route.totalDistanceMeters + onward!.totalDistanceMeters;
 
   /// Seçim düğmesinde ve sesli komutta kullanılan ad.
   String get label => kind == NodeKind.elevator ? 'Asansör' : 'Merdiven';
@@ -86,11 +97,15 @@ bool needsFloorChange(
 /// sunulmaz: kat değiştirme talimatı ancak o etiket okununca verilir.
 /// Merdivenlerde kart yoktur ([NavigationNode.isCardless]); kartsızlıkları
 /// eksik sayılmaz, her zaman sunulur.
+///
+/// [destination] verilirse her seçeneğin diğer kattaki yürüyüşü de
+/// hesaplanır ([TransitionOption.onward]).
 TransitionOptions findTransitionOptions({
   required NavigationNode start,
   required int toFloor,
   required Iterable<NavigationNode> nodes,
   required RoutePlanner planner,
+  NavigationNode? destination,
 }) {
   final available = <TransitionOption>[];
   final unbound = <NavigationNode>[];
@@ -117,6 +132,9 @@ TransitionOptions findTransitionOptions({
         here: here,
         there: there,
         route: route,
+        onward: destination == null || destination.floor != toFloor
+            ? null
+            : planner.findRoute(there.id!, destination.id!),
       ),
     );
   }
@@ -128,6 +146,16 @@ TransitionOptions findTransitionOptions({
     return byDistance != 0 ? byDistance : a.here.id!.compareTo(b.here.id!);
   });
   return TransitionOptions(available, unbound);
+}
+
+/// Her türden (asansör, merdiven) yalnızca en yakını; sıra korunur. Kullanıcı
+/// "merdiven" ya da "asansör" der, hangi merdiven olduğunu söylemez.
+List<TransitionOption> nearestPerKind(List<TransitionOption> sorted) {
+  final seen = <NodeKind>{};
+  return [
+    for (final o in sorted)
+      if (seen.add(o.kind)) o,
+  ];
 }
 
 /// Söylenen cümleden seçeneği bulur: "asansör(le)" veya "merdiven(den)".
@@ -173,36 +201,48 @@ TurnDirection floorChangeDirection(TransitionOption option) {
   };
 }
 
-/// Seçim istemi: hedefin katı, her seçenek ve yaklaşık yürüyüş mesafesi.
+/// "merdivenle" / "asansörle".
+String _byKind(NodeKind kind) =>
+    kind == NodeKind.elevator ? 'asansörle' : 'merdivenle';
+
+/// Seçim istemi: hedefin katı ve her türün en yakını ([nearestPerKind]
+/// ile süzülmüş [options]): "Merdivenle mi, asansörle mi gitmek
+/// istersiniz?". Merdiven ve asansör adları okunmaz; yalnızca uzaklık.
 List<String> buildTransitionPrompt(
   NavigationNode destination,
   List<TransitionOption> options,
 ) {
-  final kinds = options
-      .map((o) => '"${o.choiceLabel(options).toLowerCase()}"')
-      .toSet();
+  final question = options.map((o) => '${_byKind(o.kind)} mi').join(', ');
+  final words = options.map((o) => '"${o.label.toLowerCase()}"').toSet();
   return [
     '${shortPlaceName(destination.name)} ${floorName(destination.floor!)}ta. '
-        'Kat değiştirmek için ${options.length} seçenek var.',
+        '${_cap(question)} gitmek istersiniz?',
     for (final o in options)
       o.route.isEmpty
-          ? '${o.choiceLabel(options)}: ${o.here.name}, bulunduğunuz yer.'
-          : '${o.choiceLabel(options)}: ${o.here.name}, yaklaşık '
-                '${formatMeters(o.route.totalDistanceMeters)} metre.',
-    'Seçmek için ${kinds.join(' ya da ')} deyin veya ekrandaki düğmeye '
+          ? '${o.label}: bulunduğunuz yerde.'
+          : '${o.label}: yaklaşık '
+                '${formatMeters(o.route.totalDistanceMeters)} metre uzakta.',
+    'Seçmek için ${words.join(' ya da ')} deyin veya ekrandaki düğmeye '
         'dokunun.',
   ];
 }
 
-/// Seçilen geçişe yürüyüşün özeti (rota satırlarının ilki). [totalDistance]
-/// okunacak hâlidir: "yaklaşık 7 metre (yaklaşık 11 adım)".
+/// Seçilen geçişe yürüyüşün özeti (rota satırlarının ilki).
+/// [legDistance] bu kattaki yürüyüşün okunacak hâlidir: "yaklaşık 7 metre
+/// (yaklaşık 11 adım)". [tripDistance] verilirse (yolculuğun başında) iki
+/// kattaki yürüyüşün toplamı da söylenir; yolculuk boyunca bir daha
+/// söylenmez.
 String transitionRouteSummary(
   NavigationNode destination,
   TransitionOption option,
-  String totalDistance,
-) =>
+  String legDistance, {
+  String? tripDistance,
+}) =>
     '${shortPlaceName(destination.name)} ${floorName(destination.floor!)}ta. '
-    'Önce ${option.here.name} noktasına gidin: toplam $totalDistance.';
+    '${tripDistance == null ? '' : 'Toplam yol $tripDistance; arada '
+              '${_byKind(option.kind)} kat değiştireceksiniz. '}'
+    'Önce ${option.here.name} noktasına gidin: '
+    '${tripDistance == null ? 'toplam ' : ''}$legDistance.';
 
 /// Kartsız merdivende okunan talimat: veride [NavigationNode.stairsGuidance]
 /// varsa olduğu gibi (basamak sayısı ve dönüşler veridedir), yoksa genel

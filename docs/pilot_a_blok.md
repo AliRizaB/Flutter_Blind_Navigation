@@ -69,10 +69,11 @@ dönüşler yürüyüş yönüne göre söylenir. Asansör ve merdivenin her kat
 konum kimliği vardır; aynı geçişin iki katı `transition` grubuyla
 (`SAG_ASANSOR`, `SAG_ORTA_MERDIVEN`, `SOL_GIRIS_MERDIVEN`) eşlenir.
 
-**Okunan adlar.** Dosyadaki ad onay sorusunda, "Konumunuz" ve varış
-cümlesinde olduğu gibi okunur. Rota metni (özet, "Sonraki nokta", "Varış
-noktası", kat değiştirme) kısa adı kullanır: oda kodu ve unvansız kişi adları,
-ör. "P104 (Oğuzhan Arı ve Burak Arslan)". Kişi adı olmayan adlar ("P211
+**Okunan adlar.** Uygulamanın söylediği her ad (rota metni, onay sorusu,
+"Konumunuz", varış cümlesi, yer listesi) kısa adı kullanır: oda kodu ve
+unvansız kişi adları, ör. "P104 (Oğuzhan Arı ve Burak Arslan)". Unvanlar
+("Prof. Dr.", "Doç. Dr.", "Dr. Öğr. Üyesi", "Arş. Gör.") hiç okunmaz; dosyadaki
+tam ad değişmez ve unvanla söylenen hedef de eşleşir. Kişi adı olmayan adlar ("P211
 kapısı", "Sağ giriş") değişmez. Kullanıcı hedefi oda koduyla ("P104", "104",
 "pe 104"), kişinin adıyla ("Oğuzhan Arı", "Faruk Dursun") ya da ikisiyle
 söyleyebilir. Birden fazla yere uyan bir söz (ör. iki odada geçen bir
@@ -326,22 +327,28 @@ başka bir etiket okunursa hedef korunur ve rota o noktadan yeniden hesaplanır.
 
 **Kat değiştirme.**
 
-1. Hedef başka kattaysa uygulama seçenekleri en yakından başlayarak sunar
-   (zemin kattan 1. kata: asansör, sağ merdiven, sol merdiven). Her seçenek
-   için yaklaşık yürüme mesafesi söylenir. Aynı türden iki seçenek olduğunda
-   ad taraflıdır: "sağ merdiven", "sol merdiven". Kullanıcı "asansör", "sağ
-   merdiven", "sol merdiven" der veya düğmeye dokunur; yalnızca "merdiven"
-   derse en yakın merdiven seçilir. Asansör kartı bağlı değilse asansör
-   sunulmaz; merdivenler kart beklemediği için her zaman sunulur. Tek seçenek
-   kalırsa doğrudan seçilir.
+1. Hedef başka kattaysa uygulama yalnızca **en yakın merdiveni ve en yakın
+   asansörü** sunar; adlarını okumaz: "Merdivenle mi, asansörle mi gitmek
+   istersiniz? Merdiven: yaklaşık 7 metre uzakta. Asansör: …". Kullanıcı
+   "merdiven" ya da "asansör" der veya iki düğmeden birine dokunur. Asansör
+   kartı bağlı değilse asansör sunulmaz; merdivenler kart beklemediği için
+   her zaman sunulur. Tek tür kalırsa soru sorulmadan en yakını seçilir.
+   Yolculuğun başında iki kattaki toplam yürüyüş bir kez söylenir ("Toplam
+   yol yaklaşık 37,7 metre; arada merdivenle kat değiştireceksiniz."); kart
+   okunduğunda ya da kat değiştiğinde toplam yeniden söylenmez.
 2. **Asansör (kartlı):** rota asansör etiketine kadar okunur. Etiket okununca
    "Asansörle yukarı çıkın ve 1. kata gelin." denir ve diğer kattaki etiket
    beklenir. Aynı kattaki etiketi tekrar okutmak katı değiştirmez ("Hâlâ zemin
    kattasınız; kat değişmedi."). Hedef kattaki herhangi bir eşleştirilmiş
    etiket okununca konum doğrulanır ve rota oradan devam eder.
-3. **Merdiven (kartsız):** rota merdivenin önüne kadar mesafeyle okunur. Son
-   adımda merdivenin talimatı (`stairs_guidance`) ve "Merdiveni bitirip 1.
-   kata gelince "tamam" deyin." söylenir; mikrofon açılır. Kullanıcı "tamam"
+3. **Merdiven (kartsız):** rota merdivenin önüne kadar mesafeyle okunur;
+   merdivene varan adım kısa da olsa ayrı okunur ve "Merdivenin başına gelince
+   "tamam" deyin" ile biter. "Tamam" denince merdivenin talimatı
+   (`stairs_guidance`) **ayrı bir adım** olarak okunur ve "Merdiveni bitirip
+   1. kata gelince "tamam" deyin." söylenir; mikrofon açılır. (Adım ekranı
+   açıkken "tamam" istenmez ve mikrofon açılmaz: "Sonraki adımda merdiven
+   talimatı var." / "… gelince sonraki adıma geçin." denir, kullanıcı
+   "Sonraki adım" düğmesine dokunur.) Kullanıcı "tamam"
    deyince konum, diğer kattaki aynı merdiven olarak **tahmini** kabul edilir
    ("Merdivenle 1. kata geldiniz. Tahmini konumunuz: Kat 1 sağ giriş
    merdiveni.") ve rota oradan okunur. Ekranda "Tahmini konum (merdivenle)"

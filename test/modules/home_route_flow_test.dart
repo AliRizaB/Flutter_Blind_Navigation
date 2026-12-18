@@ -27,8 +27,12 @@ const _kutuphaneLines = [
 
 /// Seste özet + yalnızca ilk talimat. Koridor A kartlı olduğu için ilk
 /// talimat orada durur; sonraki talimat kart okutulunca söylenir.
+/// v9: yolculuk "Talimat" komutu gibi başlar: özetten sonra adım ekranı
+/// tanıtılır ve talimat sayısı söylenir.
 final _kutuphaneSpoken = [
   _kutuphaneLines[0],
+  RouteMessages.stepPanelIntro,
+  RouteMessages.stepCount(2),
   '1. adım: ${_kutuphaneLines[1]}',
   RouteMessages.continueHint,
 ].join(' ');
@@ -401,10 +405,8 @@ void main() {
         controller.routeLines.first,
         'Konumunuz: Koridor A. Doğru yoldasınız.',
       );
-      expect(
-        controller.routeLines[1],
-        'Kütüphane için rota hazır. Toplam 7,5 metre (yaklaşık 12 adım).',
-      );
+      // v9: yolculuk sürerken toplam mesafe yeniden söylenmez.
+      expect(controller.routeLines[1], 'Hedef: Kütüphane. Rota devam ediyor.');
 
       // Hesaplama sürerken başlangıç değişirse sonuç yazılmaz.
       final gate = Completer<void>();
@@ -478,6 +480,18 @@ void main() {
       stt.say('evet');
       await tester.pumpAndSettle();
 
+      // v9: rota bulununca ekranı kaplayan adım ekranı açılır; ilk adım
+      // orada yazılıdır. Kapatınca rota kartı görünür.
+      expect(controller.stepPanelOpen.value, isTrue);
+      expect(find.bySemanticsLabel('Adım ekranını kapat'), findsOneWidget);
+      expect(find.text('1. adım / 2'), findsOneWidget);
+      expect(tts.spoken.last, _kutuphaneSpoken);
+      await tester.tap(find.text('Kapat'));
+      await tester.pumpAndSettle();
+      expect(controller.stepPanelOpen.value, isFalse);
+      expect(find.bySemanticsLabel('Adım ekranını kapat'), findsNothing);
+      expect(tts.spoken.last, RouteMessages.stepPanelClosed);
+
       await tester.scrollUntilVisible(
         find.text(_kutuphaneLines.last),
         200,
@@ -495,7 +509,6 @@ void main() {
         // okursa sesler çakışır.
         matchesSemantics(label: _kutuphaneLines.first),
       );
-      expect(tts.spoken.last, _kutuphaneSpoken);
       // Tekrar düğmesi yok; tekrar yalnızca sesli komutla ("Tekrar et").
       expect(find.text('Yolu tekrar et'), findsNothing);
       semantics.dispose();

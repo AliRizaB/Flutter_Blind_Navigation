@@ -153,6 +153,11 @@ void main() {
       debug.refreshStepData();
       expect(debug.routeIds, contains(byKey['Z_SAG_ORTA_MERDIVEN']!.id));
 
+      // v9: merdivenin başında bir "tamam" (merdiven talimatı okunur),
+      // merdiveni bitirince bir "tamam" daha.
+      await home.handleSpeech('tamam');
+      await settle();
+      expect(home.currentNode.value!.key, 'Z_SAG_GIRIS');
       await home.handleSpeech('tamam');
       await settle();
       expect(home.currentNode.value!.key, 'K1_SAG_ORTA_MERDIVEN');

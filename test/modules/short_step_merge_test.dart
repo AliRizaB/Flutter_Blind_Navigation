@@ -39,6 +39,26 @@ void main() {
       expect(stepGroupEnd(2, 1, meters: [9, 1]), 1);
       expect(stepGroupEnd(3, 0), 0);
     });
+
+    // v9: asansöre/merdivene varan adım ve merdiven talimatı her zaman ayrı
+    // onay bekler; önlerindeki kısa adımla birleşmez.
+    test('ayrı talimat (asansör/merdiven) birleşmez ve öncekini durdurur', () {
+      // Önceden 1. (kısa) talimat asansöre varan 2. ile birlikte okunurdu.
+      expect(stepGroupEnd(3, 0, meters: [9, 2, 9]), 0);
+      expect(stepGroupEnd(3, 1, meters: [9, 2, 9]), 2);
+      expect(stepGroupEnd(3, 1, meters: [9, 2, 9], standalone: {2}), 1);
+      // Kısa da olsa merdivene varan adım tek başına okunur.
+      expect(stepGroupEnd(3, 1, meters: [9, 2, 0], standalone: {1, 2}), 1);
+      expect(stepGroupEnd(3, 2, meters: [9, 2, 0], standalone: {1, 2}), 2);
+    });
+
+    test('"önceki" ayrı talimatları ayrı grup sayar', () {
+      // Gruplar: [0], [1], [2]
+      expect(
+        previousStepGroupStart(3, 2, meters: [9, 2, 0], standalone: {2}),
+        1,
+      );
+    });
   });
 
   group('previousStepGroupStart', () {
@@ -69,6 +89,12 @@ void main() {
       final last = stepSpeech(steps, 2, meters: [2, 9, 2, 9]);
       expect(last.text, '3. adım: C. 4. adım: D. ${RouteMessages.lastStep}');
       expect(last.waitsOk, isFalse);
+    });
+
+    test('adım ekranı açıkken "tamam" ipucu okunmaz', () {
+      final first = stepSpeech(steps, 0, meters: [2, 9, 9, 2], panel: true);
+      expect(first.text, '1. adım: A. 2. adım: B.');
+      expect(first.waitsOk, isTrue, reason: 'düğmeyle ilerlenir');
     });
 
     test('kart noktasında durulur ve onay beklenmez', () {

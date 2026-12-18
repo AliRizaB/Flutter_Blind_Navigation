@@ -19,6 +19,14 @@ Part 2 graph: A → 4 m left → elevator (B); A → 6 m right → stairs (C);
 
 > Both seed files are in the repo and contain the real card UIDs.
 
+> **Prototype v9 changes the wording of sections 3–6.** Trips now start with
+> the step screen and step-by-step speech ("Toplam N adım." + step 1), names
+> are read without titles ("Ali Veli'nin Odası", not "Profesör Ali Veli'nin
+> Odası"), the floor-change question only asks *"Merdivenle mi, asansörle
+> mi…"*, and a card read mid-trip no longer repeats the total distance.
+> Check the behaviour in sections 3–6; for the exact v9 sentences use
+> section 8.
+
 ---
 
 ## 0. Setup
@@ -129,6 +137,24 @@ flutter run --debug -d <PHONE_ID> --dart-define-from-file=build\field_seed.defin
 - **"adım" always means footsteps.** Distances are read as *"X metre
   (yaklaşık N adım)"* everywhere; the number of instructions is no longer
   said. If a footstep count sounds wrong, check the step length (5.5).
+
+## 8. Prototype v9 checks
+
+| # | Do / Say | Expected | ✓ |
+|---|---|---|---|
+| 8.1 | Start any trip | The summary with the total distance, then *"Adım ekranı açıldı. Ekranın sağ yarısı "Sonraki adım", sol yarısı "Önceki adım" düğmesidir; en üstte "Kapat" düğmesi var."*, *"Toplam N adım."* and step 1. A screen with three big buttons covers the display. | ☐ |
+| 8.1b | Wait after step 1 is read | No *"Hazır olunca "tamam" deyin"*; the mic does **not** open by itself | ☐ |
+| 8.2 | Tap the right half (**Sonraki adım**) | Same as saying *"tamam"*: the next step is read | ☐ |
+| 8.3 | Tap the left half (**Önceki adım**) | The previous step is read again | ☐ |
+| 8.4 | With TalkBack on, swipe through the step screen | Reads *"Sonraki adım"*, *"Önceki adım"*, *"Kapat"* with their hints; nothing behind the screen is reachable | ☐ |
+| 8.5 | Tap **Kapat** (or the back button) | *"Adım ekranı kapandı. Sesli komutlar çalışmaya devam ediyor."*; the trip continues; "Adım ekranını aç" brings it back | ☐ |
+| 8.6 | Scan the next card mid-trip | Location + next step; **no** total distance and no summary | ☐ |
+| 8.7 | A blok: ask for a room on the other floor | *"… Merdivenle mi, asansörle mi gitmek istersiniz? Merdiven: yaklaşık … Asansör: …"*; no stairs names; then the whole-trip total once | ☐ |
+| 8.8 | Say *"merdiven"* | The nearest stairs is used | ☐ |
+| 8.9 | Walk to the stairs | The step reaching the stairs is read on its own (not merged with a short step) and waits for *"tamam"* | ☐ |
+| 8.10 | Tap **Sonraki adım** at the stairs | The stairs instruction is read as its own step, ending *"… gelince sonraki adıma geçin."*; tapping again after climbing continues on the next floor | ☐ |
+| 8.11 | Any spoken name with a title (A blok) | Titles (Prof. Dr., Doç. Dr., Dr. Öğr. Üyesi, Arş. Gör.) are not read | ☐ |
+| 8.12 | Debug menu → **Ana ekran düzeni** → B, then C | B: one page, big mic, choices in the fixed bottom area. C: four big buttons; choices (Evet/Hayır, Merdiven/Asansör) open as a full-screen popup with "Vazgeç". The choice is kept after restarting the app. | ☐ |
 
 ## Notes
 

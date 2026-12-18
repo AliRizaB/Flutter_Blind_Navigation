@@ -174,4 +174,41 @@ void main() {
       expect(spokenPlaceName('B-103'), 'B-103');
     });
   });
+
+  // v9: uygulamanın söylediği adlarda unvanlar okunmaz.
+  group('unvansız ad', () {
+    test('oda kodu olmayan adlarda unvanlar atlanır', () {
+      expect(
+        shortPlaceName("Profesör Ali Veli'nin Odası"),
+        "Ali Veli'nin Odası",
+      );
+      expect(
+        shortPlaceName('Prof. Dr. Ayşe Yılmaz Laboratuvarı'),
+        'Ayşe Yılmaz Laboratuvarı',
+      );
+      expect(withoutTitles('Doç. Dr. Öğr. Üyesi Can Ak'), 'Can Ak');
+    });
+
+    test('oda kodlu adlar kısa adla okunur (değişmedi)', () {
+      expect(
+        shortPlaceName(
+          'P114 Dr. Öğr. Üyesi Alpaslan Kibar odası, Doç. Dr. Faruk '
+          'Dursun odası',
+        ),
+        'P114 (Alpaslan Kibar ve Faruk Dursun)',
+      );
+    });
+
+    test('unvansız adlar ve son sözcük değişmez', () {
+      expect(shortPlaceName('Toplantı Odası 1'), 'Toplantı Odası 1');
+      expect(shortPlaceName('103'), '103 numaralı oda');
+      expect(withoutTitles('Nöbetçi Doktor'), 'Nöbetçi Doktor');
+    });
+
+    test('eşleştirme unvanla da çalışır (veri değişmez)', () {
+      final nodes = [_node(1, "Profesör Ali Veli'nin Odası")];
+      expect(matchDestination('profesörün odası', nodes), isA<DestinationFound>());
+      expect(matchDestination('Ali Veli', nodes), isA<DestinationFound>());
+    });
+  });
 }

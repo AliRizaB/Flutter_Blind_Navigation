@@ -46,3 +46,6 @@ app.*.map.json
 
 # Gradle raporları (derleme çıktısı)
 /android/build/
+
+# Proje ilerleme raporu (şimdilik yalnızca yerelde)
+/docs/proje_ilerleme.html

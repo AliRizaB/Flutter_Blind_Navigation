@@ -141,7 +141,7 @@ class _PlaceTile extends StatelessWidget {
         color: AppColors.petrol,
       ),
       title: Text(
-        spokenPlaceName(place.name),
+        shortPlaceName(place.name),
         style: Theme.of(context).textTheme.titleMedium?.copyWith(
           color: AppColors.textPrimary,
           fontWeight: FontWeight.w600,

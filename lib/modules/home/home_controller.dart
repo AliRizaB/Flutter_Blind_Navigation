@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart';
 
 import 'package:flutter_blind_navigation/model/navigation_node.dart';
 import 'package:flutter_blind_navigation/model/node_connections.dart';
+import 'package:flutter_blind_navigation/modules/home/home_layout.dart';
 import 'package:flutter_blind_navigation/repository/node_repository.dart';
 import 'package:flutter_blind_navigation/repository/settings_repository.dart';
 import 'package:flutter_blind_navigation/routing/destination_matcher.dart';
@@ -139,13 +140,51 @@ abstract class RouteMessages {
   static const noMoreSteps =
       'Başka adım yok. Son adımı tekrar duymak için "tekrar et" deyin.';
   static const firstStepAlready = 'İlk adımdasınız.';
+
+  /// Adım ekranı açılınca (yolculuğun başında) bir kez okunur.
+  static const stepPanelIntro =
+      'Adım ekranı açıldı. Ekranın sağ yarısı "Sonraki adım", sol yarısı '
+      '"Önceki adım" düğmesidir; en üstte "Kapat" düğmesi var.';
+
+  /// Kartsız merdivene varan yürüyüş adımının sonu: merdiven talimatı ayrı
+  /// bir adımdır ve "tamam" denince okunur.
+  static const stairsWalkHint =
+      'Merdivenin başına gelince "tamam" deyin; merdiven talimatını '
+      'okuyacağım.';
+
+  /// Adım ekranı açıkken [stairsWalkHint] yerine: onay istenmez.
+  static const stairsWalkHintPanel = 'Sonraki adımda merdiven talimatı var.';
+
+  static const cancelled =
+      'Rota iptal edildi. Gitmek istediğiniz yeri söyleyin.';
+  static const stepPanelClosed =
+      'Adım ekranı kapandı. Sesli komutlar çalışmaya devam ediyor.';
+
+  /// Asansörle kat değişiminde "sonraki" denirse: kart bekleniyor.
+  static const waitCard = 'Diğer kattaki kartı okutunca devam edeceğim.';
+
+  /// Yolculuk sürerken (kart okundu, kat değişti) özet satırı; toplam
+  /// mesafe yalnızca başta söylenir.
+  static String continuing(NavigationNode target) =>
+      'Hedef: ${shortPlaceName(target.name)}. Rota devam ediyor.';
+  static String continuingVia(
+    NavigationNode target,
+    TransitionOption option,
+  ) =>
+      '${shortPlaceName(target.name)} ${floorName(target.floor!)}ta. Rota '
+      'devam ediyor; önce ${option.here.name} noktasına gidin.';
+  static String stepCount(int n) => 'Toplam $n adım.';
   static const stepAsk =
       'Adım uzunluğunu santim olarak söyleyin. Örneğin: adımım 65 santim.';
 
   static String notFound(String spoken) =>
       '"${spoken.trim()}" adında kayıtlı bir hedef bulunamadı.';
-  static String ambiguous(String spoken, List<String> names) {
-    final unique = names.map(spokenPlaceName).toSet();
+  static String ambiguous(
+    String spoken,
+    List<String> names, [
+    String Function(String) nameOf = spokenPlaceName,
+  ]) {
+    final unique = names.map(nameOf).toSet();
     if (unique.length == 1) {
       return '"${spoken.trim()}" adıyla ${names.length} kayıtlı yer var. '
           'Hedef belirsiz olduğu için rota başlatılmadı.';
@@ -159,10 +198,11 @@ abstract class RouteMessages {
   static String ambiguousSpoken(String spoken, List<String> names) {
     final unique = names.map(shortPlaceName).toSet();
     // Kısalan ad yoksa (oda kodu + kişi adı biçiminde değilse) ya da kısa
-    // adlar çakışıyorsa eski cümle okunur.
-    final shortened = names.any((n) => shortPlaceName(n) != spokenPlaceName(n));
+    // adlar çakışıyorsa eski cümle, unvansız adlarla okunur.
+    String untitled(String n) => spokenPlaceName(withoutTitles(n));
+    final shortened = names.any((n) => shortPlaceName(n) != untitled(n));
     if (!shortened || unique.length != names.toSet().length) {
-      return ambiguous(spoken, names);
+      return ambiguous(spoken, names, untitled);
     }
     return '"${spoken.trim()}" için ${unique.length} yer bulundu: '
         '${unique.join('; ')}. Oda kodunu ya da kişinin adını söyleyin.';
@@ -190,28 +230,35 @@ abstract class RouteMessages {
       'Evet veya hayır deyin.';
   static const placesError = 'Kayıtlı yerler veritabanından okunamadı.';
   static String alreadyThere(String name) =>
-      'Zaten hedeftesiniz: ${spokenPlaceName(name)}.';
+      'Zaten hedeftesiniz: ${shortPlaceName(name)}.';
   static String arrived(String name, [DoorSide? door]) =>
-      'Hedefe ulaştınız: ${spokenPlaceName(name)}'
+      'Hedefe ulaştınız: ${shortPlaceName(name)}'
       '${door == null ? '' : ', ${door.phrase}'}.';
-  static String location(String name) => 'Konumunuz: ${spokenPlaceName(name)}.';
+  static String location(String name) => 'Konumunuz: ${shortPlaceName(name)}.';
 
   /// Kartsız merdiven talimatından sonra: kat değişince "tamam" beklenir.
-  static String stairsDonePrompt(TransitionOption option) =>
-      'Merdiveni bitirip ${floorName(option.there.floor!)}a gelince '
-      '"tamam" deyin.';
+  /// Adım ekranı açıkken ([panel]) "tamam" istenmez; ekrandaki "Sonraki
+  /// adım" düğmesi kullanılır.
+  static String stairsDonePrompt(
+    TransitionOption option, {
+    bool panel = false,
+  }) => panel
+      ? 'Merdiveni bitirip ${floorName(option.there.floor!)}a gelince '
+            'sonraki adıma geçin.'
+      : 'Merdiveni bitirip ${floorName(option.there.floor!)}a gelince '
+            '"tamam" deyin.';
 
   /// Merdivenle kat değişti; konum kartla doğrulanmadı.
   static String stairsArrived(NavigationNode node) =>
       'Merdivenle ${floorName(node.floor!)}a geldiniz. Tahmini konumunuz: '
-      '${spokenPlaceName(node.name)}.';
+      '${shortPlaceName(node.name)}.';
   static String locationEstimated(String name) =>
-      'Tahmini konumunuz: ${spokenPlaceName(name)}. Kartla doğrulanmadı; '
+      'Tahmini konumunuz: ${shortPlaceName(name)}. Kartla doğrulanmadı; '
       'yoldaki ilk kartı okutun.';
   static String places(List<String> names) =>
-      'Kayıtlı yerler: ${names.map(spokenPlaceName).join(', ')}.';
+      'Kayıtlı yerler: ${names.map(shortPlaceName).join(', ')}.';
   static String remaining(String name, String distance) =>
-      'Hedef: ${spokenPlaceName(name)}. Kalan yol $distance.';
+      'Hedef: ${shortPlaceName(name)}. Kalan yol $distance.';
   static String stepSaved(double meters) =>
       'Adım uzunluğu ${(meters * 100).round()} santim olarak kaydedildi.';
 
@@ -229,11 +276,12 @@ abstract class RouteMessages {
 /// "104" → "104 numaralı odaya", "P104" → "P104 numaralı odaya", diğer
 /// adlar → "Toplantı Odası 1 hedefine". Türkçe yönelme eki ada göre
 /// değiştiği için oda dışındaki adlarda ek "hedef" sözcüğüne verilir.
+/// Unvanlar okunmaz ([shortPlaceName]).
 String destinationPhrase(String name) {
   final trimmed = name.trim();
   return _roomCode.hasMatch(trimmed)
       ? '$trimmed numaralı odaya'
-      : '${spokenPlaceName(trimmed)} hedefine';
+      : '${shortPlaceName(trimmed)} hedefine';
 }
 
 final _roomCode = RegExp(r'^[A-Za-zÇĞİÖŞÜçğıöşü]?\s?\d+[A-Za-z]?$');
@@ -307,6 +355,15 @@ class _RouteOutcome {
   /// merdiven noktası sayılır.
   final TransitionOption? stairs;
 
+  /// Kısa olsa da önceki/sonraki talimatla birleştirilmeyen talimatlar:
+  /// asansöre/merdivene varan adım ve merdiven talimatı. Bunlarda her zaman
+  /// onay (ya da kart) beklenir.
+  final Set<int> standalone;
+
+  /// Yolculuğun başı mı (hedef yeni seçildi)? Başta toplam mesafe söylenir
+  /// ve adım ekranı açılır; yolculuk sürerken (kart, kat değişimi) değil.
+  final bool fresh;
+
   const _RouteOutcome(
     this.status,
     this.lines, {
@@ -324,6 +381,8 @@ class _RouteOutcome {
     this.transitionGroup,
     this.floorChangeAt,
     this.stairs,
+    this.standalone = const {},
+    this.fresh = false,
   }) : spoken = spoken ?? '';
 
   factory _RouteOutcome.fail(RouteStatus status, String line) =>
@@ -427,6 +486,22 @@ class HomeController extends GetxController with WidgetsBindingObserver {
   /// değişir ([_climbStairs]).
   TransitionOption? _pendingStairs;
 
+  /// Birleştirilmeyen talimatlar (asansör/merdiven adımları).
+  Set<int> _standalone = const {};
+
+  /// Adım ekranı: ekranı kaplayan büyük "Önceki adım" / "Sonraki adım"
+  /// düğmeleri. Yolculuğun başında açılır; kullanıcı kapatırsa yolculuk
+  /// sürerken kendiliğinden yeniden açılmaz (sesli komutlar çalışmaya devam
+  /// eder). Hedefe varınca veya yolculuk bitince kapanır.
+  final RxBool stepPanelOpen = false.obs;
+
+  /// Adım ekranının başlığı ("2. adım / 5") ve okunan talimat.
+  final RxString stepPanelTitle = ''.obs;
+  final RxString stepPanelText = ''.obs;
+
+  /// Ana ekran düzeni (geliştirici ekranından seçilir, kaydedilir).
+  final Rx<HomeLayout> layout = HomeLayout.classic.obs;
+
   /// Konum biliniyor mu (kartla doğrulanmış ya da merdivenle tahmini)?
   bool get hasLocation =>
       locationStatus.value == LocationStatus.verified ||
@@ -446,10 +521,20 @@ class HomeController extends GetxController with WidgetsBindingObserver {
     meters: _stepMeters,
     stepLength: _stepLength,
     maxShortSteps: _shortStepLimit,
+    standalone: _standalone,
+    panel: stepPanelOpen.value,
     finalPrompt: _pendingStairs == null
         ? null
-        : RouteMessages.stairsDonePrompt(_pendingStairs!),
+        : RouteMessages.stairsDonePrompt(
+            _pendingStairs!,
+            panel: stepPanelOpen.value,
+          ),
   );
+
+  /// Adım ekranı açıkken adımlar düğmeyle ilerler: adım okunduktan sonra
+  /// mikrofon kendiliğinden açılmaz (telefon kendi sesini duymasın) ve
+  /// "tamam" istenmez. Mikrofon yalnızca kullanıcı dokununca açılır.
+  bool get _stepsByButton => stepPanelOpen.value;
 
   /// Sesle söylenen ve onay ("evet"/"hayır") bekleyen hedef.
   NavigationNode? _pendingConfirm;
@@ -515,6 +600,9 @@ class HomeController extends GetxController with WidgetsBindingObserver {
       if (rate != null) await _tts.setRate(rate);
       _stepLength =
           await settings.getDouble(SettingKeys.stepLength) ?? _stepLength;
+      layout.value = HomeLayout.fromName(
+        await settings.getString(SettingKeys.homeLayout),
+      );
     } catch (_) {
       // Ayarlar okunamazsa varsayılanlar kullanılır.
     }
@@ -676,6 +764,7 @@ class HomeController extends GetxController with WidgetsBindingObserver {
       node,
       target,
       transitionGroup: _transitionGroup,
+      continuing: true,
     );
     if (request != _routeRequest) return;
     if (outcome.keepsDestination) _applyRoute(target, outcome);
@@ -816,29 +905,9 @@ class HomeController extends GetxController with WidgetsBindingObserver {
       case StepByStepCommand():
         await _speakStep(0, intro: true);
       case NextStepCommand():
-        if (_pendingStairs != null &&
-            (_routeSteps.isEmpty ||
-                (_stepIndex != null &&
-                    _stepIndex! >= _routeSteps.length - 1))) {
-          await _climbStairs();
-        } else {
-          await _speakStep(_stepIndex == null ? 0 : _stepIndex! + 1);
-        }
+        await _next();
       case PreviousStepCommand():
-        await _speakStep(
-          _stepIndex == null
-              ? -1
-              : _stepGroupStart == 0
-              ? -1
-              : previousStepGroupStart(
-                  _routeSteps.length,
-                  _stepGroupStart,
-                  cardStep: _cardStep,
-                  meters: _stepMeters,
-                  stepLength: _stepLength,
-                  maxShortSteps: _shortStepLimit,
-                ),
-        );
+        await _previous();
       case SpeechRateCommand(:final change):
         await _changeRate(change, thenRepeat: isRepeatCommand(text));
       case StepLengthCommand(:final meters):
@@ -846,6 +915,132 @@ class HomeController extends GetxController with WidgetsBindingObserver {
       case null:
         await requestRouteTo(text);
     }
+  }
+
+  /// "Tamam" / "Sonraki": sıradaki talimat. Merdiven talimatından sonra
+  /// kat değişir; asansörle kat değişiminde kart beklendiği söylenir.
+  Future<void> _next() async {
+    if (_pendingStairs != null &&
+        (_routeSteps.isEmpty ||
+            (_stepIndex != null && _stepIndex! >= _routeSteps.length - 1))) {
+      await _climbStairs();
+      return;
+    }
+    if (routeStatus.value == RouteStatus.changeFloor) {
+      await _say(RouteMessages.waitCard);
+      return;
+    }
+    await _speakStep(_stepIndex == null ? 0 : _stepIndex! + 1);
+  }
+
+  /// "Önceki adım": bir önceki talimat grubu.
+  Future<void> _previous() async {
+    if (routeStatus.value == RouteStatus.changeFloor) {
+      await repeatRoute();
+      return;
+    }
+    await _speakStep(
+      _stepIndex == null
+          ? -1
+          : _stepGroupStart == 0
+          ? -1
+          : previousStepGroupStart(
+              _routeSteps.length,
+              _stepGroupStart,
+              cardStep: _cardStep,
+              meters: _stepMeters,
+              stepLength: _stepLength,
+              maxShortSteps: _shortStepLimit,
+              standalone: _standalone,
+            ),
+    );
+  }
+
+  /// Adım ekranındaki "Sonraki adım" düğmesi: "tamam" demekle aynıdır.
+  /// Açık mikrofon önce kapatılır (düğmeye basmak cevaptır).
+  Future<void> nextStep() async {
+    _pendingConfirm = null;
+    await _stopListening();
+    await _next();
+  }
+
+  /// Adım ekranındaki "Önceki adım" düğmesi.
+  Future<void> previousStep() async {
+    _pendingConfirm = null;
+    await _stopListening();
+    await _previous();
+  }
+
+  /// Adım ekranını kapatır; yolculuk ve sesli komutlar sürer.
+  Future<void> closeStepPanel() async {
+    stepPanelOpen.value = false;
+    await _stopListening();
+    await _tts.stop();
+    await _say(RouteMessages.stepPanelClosed);
+  }
+
+  /// Adım ekranını yeniden açar ve bulunulan talimatı okur.
+  Future<void> openStepPanel() async {
+    if (!hasActiveSteps) return;
+    stepPanelOpen.value = true;
+    await repeatRoute();
+  }
+
+  /// Adım ekranı açılabilir mi (yolculuk sürüyor mu)?
+  bool get hasActiveSteps =>
+      routeStatus.value == RouteStatus.found ||
+      routeStatus.value == RouteStatus.changeFloor;
+
+  /// Onay sorusuna düğmeyle cevap ("Evet" / "Hayır").
+  Future<void> answerConfirm(bool yes) async {
+    if (_pendingConfirm == null) return;
+    await _stopListening();
+    await handleSpeech(yes ? 'evet' : 'hayır');
+  }
+
+  /// Seçim penceresindeki "Vazgeç": hedef ve seçim bırakılır.
+  Future<void> cancelNavigation() async {
+    final request = ++_routeRequest;
+    _pendingConfirm = null;
+    _clearNavigation();
+    await _stopListening();
+    await _publish(request, RouteStatus.cancelled, const [
+      RouteMessages.cancelled,
+    ]);
+  }
+
+  /// Sesle konuşmadan "Neredeyim?" (düğme).
+  Future<void> whereAmI() async {
+    await _stopListening();
+    await _whereAmI();
+  }
+
+  /// Ana ekran düzenini değiştirir ve kaydeder (geliştirici ekranı).
+  Future<void> setLayout(HomeLayout value) async {
+    layout.value = value;
+    try {
+      await _settings().setString(SettingKeys.homeLayout, value.name);
+    } catch (_) {}
+  }
+
+  Future<void> _stopListening() async {
+    try {
+      if (_stt.isListening.value) await _stt.stopListening();
+    } catch (_) {}
+  }
+
+  /// Adım ekranının başlığını ve metnini [first]..[last] talimatlarından
+  /// yazar.
+  void _showSteps(int first, int last) {
+    final steps = _routeSteps;
+    if (steps.isEmpty) return;
+    stepPanelTitle.value = first == last
+        ? '${first + 1}. adım / ${steps.length}'
+        : '${first + 1}–${last + 1}. adımlar / ${steps.length}';
+    stepPanelText.value = [
+      for (var i = first; i <= last && i < steps.length; i++)
+        steps.length == 1 ? steps[i] : stepSentence(i, steps[i]),
+    ].join('\n\n');
   }
 
   /// Geliştirici ekranı için yolculuğun anlık durumu ("Adım verisi").
@@ -902,7 +1097,7 @@ class HomeController extends GetxController with WidgetsBindingObserver {
       if (_stepGroupStart == 0 && _lastPublished.isNotEmpty) {
         // Henüz "tamam" denmedi: özetle birlikte ilk anons tekrarlanır.
         final waits = _stepAt(0).waitsOk;
-        if (waits) {
+        if (waits && !_stepsByButton) {
           await _askAndListen(_routeRequest, _lastPublished);
         } else {
           await _say(_lastPublished);
@@ -938,7 +1133,7 @@ class HomeController extends GetxController with WidgetsBindingObserver {
         ? _routeSteps[step]
         : _nextStep;
     if (target != null && next != null) {
-      text += ' Hedef: ${spokenPlaceName(target.name)}. $next';
+      text += ' Hedef: ${shortPlaceName(target.name)}. $next';
     }
     await _say(text);
   }
@@ -1003,12 +1198,13 @@ class HomeController extends GetxController with WidgetsBindingObserver {
     final step = _stepAt(i);
     _stepGroupStart = i;
     _stepIndex = step.end;
+    _showSteps(i, step.end);
     final text = [
       if (first) RouteMessages.firstStepAlready,
-      if (intro) 'Toplam ${steps.length} adım.',
+      if (intro) RouteMessages.stepCount(steps.length),
       step.text,
     ].join(' ');
-    if (step.waitsOk) {
+    if (step.waitsOk && !_stepsByButton) {
       await _askAndListen(_routeRequest, text);
     } else {
       await _say(text);
@@ -1231,12 +1427,14 @@ class HomeController extends GetxController with WidgetsBindingObserver {
         connections: await repo.findAllConnections(),
       );
       if (!needsFloorChange(start, target, nodes)) return null;
-      final options = findTransitionOptions(
-        start: start,
-        toFloor: target.floor!,
-        nodes: nodes,
-        planner: planner,
-      ).available;
+      final options = nearestPerKind(
+        findTransitionOptions(
+          start: start,
+          toFloor: target.floor!,
+          nodes: nodes,
+          planner: planner,
+        ).available,
+      );
       return matchTransitionChoice(text, options);
     } catch (_) {
       return null;
@@ -1303,6 +1501,7 @@ class HomeController extends GetxController with WidgetsBindingObserver {
     _stepIndex = null;
     _stepGroupStart = 0;
     _pendingStairs = outcome.stairs;
+    _standalone = outcome.standalone;
   }
 
   void _clearNavigation() {
@@ -1321,15 +1520,21 @@ class HomeController extends GetxController with WidgetsBindingObserver {
     _stepIndex = null;
     _stepGroupStart = 0;
     _pendingStairs = null;
+    _standalone = const {};
+    stepPanelOpen.value = false;
   }
 
   /// [start]'tan [target]'a rota hesaplar. Hedef başka kattaysa
   /// [transitionGroup] seçilen asansör/merdivendir; verilmediyse seçenekler
   /// sunulur.
+  ///
+  /// [continuing]: yolculuk sürüyor (kart okundu, kat değişti). O zaman
+  /// toplam mesafe yeniden söylenmez; yalnızca yolculuğun başında söylenir.
   Future<_RouteOutcome> _computeRoute(
     NavigationNode start,
     NavigationNode target, {
     String? transitionGroup,
+    bool continuing = false,
   }) async {
     if (target.id == start.id) {
       return _RouteOutcome.fail(
@@ -1355,6 +1560,7 @@ class HomeController extends GetxController with WidgetsBindingObserver {
           nodesById: nodesById,
           planner: planner,
           transitionGroup: transitionGroup,
+          continuing: continuing,
         );
       }
 
@@ -1367,10 +1573,13 @@ class HomeController extends GetxController with WidgetsBindingObserver {
         start: start,
         legTarget: target,
         nodesById: nodesById,
-        guidedSummary: (distance) =>
-            '${shortPlaceName(target.name)} için rota hazır. Toplam '
-            '$distance.',
+        guidedSummary: (distance) => continuing
+            ? RouteMessages.continuing(target)
+            : '${shortPlaceName(target.name)} için rota hazır. Toplam '
+                  '$distance.',
+        plainSummary: continuing ? RouteMessages.continuing(target) : null,
         guidedArrivalHint: arrivalHintFor(target),
+        fresh: !continuing,
       );
     } on DatabaseException {
       return _RouteOutcome.fail(
@@ -1405,6 +1614,7 @@ class HomeController extends GetxController with WidgetsBindingObserver {
     RouteStatus status = RouteStatus.found,
     String? transitionGroup,
     TransitionOption? stairs,
+    bool fresh = false,
   }) {
     final List<String> steps;
     final List<NavigationNode?> stepTargets;
@@ -1440,32 +1650,64 @@ class HomeController extends GetxController with WidgetsBindingObserver {
     }
 
     // Seste: özet + ilk talimat; sonrakiler "tamam" denince tek tek okunur.
-    var cardStep = stepTargets.indexWhere((n) => n?.nfcId != null);
-    if (cardStep < 0) cardStep = stepTargets.length - 1;
-    final stepLines = _stepLines(
+    final walkLines = _stepLines(
       steps.sublist(1),
       plainArrivalHint,
       canGuide(route, start),
     );
+    // Kartsız merdivende merdiven talimatı ayrı, son talimattır: yürüyüş
+    // merdivenin başında biter ("tamam"), talimat okunur, merdiven bitince
+    // yine "tamam" beklenir.
+    final stairsLine = stairs == null ? null : stairsInstruction(stairs);
+    final stepLines = [...walkLines, ?stairsLine];
+    final meters = [...stepMeters, if (stairsLine != null) 0.0];
+    var cardStep = stepTargets.indexWhere((n) => n?.nfcId != null);
+    if (cardStep < 0) cardStep = stepLines.length - 1;
+    // Asansöre/merdivene varan adım ve merdiven talimatı kısa talimatlarla
+    // birleşmez; her biri ayrı onay (ya da kart) bekler.
+    final standalone = {
+      for (final (i, n) in stepTargets.indexed)
+        if (i < walkLines.length && (n?.kind?.isTransition ?? false)) i,
+      if (stairsLine != null) stepLines.length - 1,
+    };
+    // Yolculuğun başında adım ekranı açılır; sürerken açık kalıyorsa
+    // adımlar yine düğmeyle ilerler.
+    final panel = fresh || stepPanelOpen.value;
     final firstStep = stepSpeech(
       stepLines,
       0,
       cardStep: cardStep,
-      meters: stepMeters,
+      meters: meters,
       stepLength: _stepLength,
       maxShortSteps: _shortStepLimit,
+      standalone: standalone,
+      panel: panel,
       finalPrompt: stairs == null
           ? null
-          : RouteMessages.stairsDonePrompt(stairs),
+          : RouteMessages.stairsDonePrompt(stairs, panel: panel),
     );
-    final hint = stepTargets.length > 1
+    final hint = stepLines.length > 1
         ? RouteMessages.repeatHintMulti
         : RouteMessages.repeatHint;
 
+    // Yolculuğun başında "Talimat" komutu gibi: özet, adım ekranı, adım
+    // sayısı, 1. adım. Yolculuk sürerken özet ve sayı okunmaz (toplam
+    // mesafe bir kez söylenir).
+    final spoken = [
+      if (fresh) ...[
+        steps.first,
+        RouteMessages.stepPanelIntro,
+        if (stepLines.length > 1) RouteMessages.stepCount(stepLines.length),
+      ],
+      firstStep.text,
+    ].join(' ');
+
     return _RouteOutcome(
       status,
-      [...steps, hint],
-      spoken: '${steps.first} ${firstStep.text}',
+      [...steps, if (stairsLine != null) 'Merdiven: $stairsLine', hint],
+      spoken: spoken,
+      fresh: fresh,
+      standalone: standalone,
       nodeIds: {
         start.id!,
         for (final c in route.connections) c.destinationNodeId,
@@ -1475,7 +1717,7 @@ class HomeController extends GetxController with WidgetsBindingObserver {
       legTarget: legTarget,
       nextStep: steps.length > 1 ? steps[1] : null,
       steps: stepLines,
-      stepMeters: stepMeters,
+      stepMeters: meters,
       cardStep: cardStep,
       waitsOk: firstStep.waitsOk,
       transitionGroup: transitionGroup,
@@ -1507,15 +1749,21 @@ class HomeController extends GetxController with WidgetsBindingObserver {
     required Map<int, NavigationNode> nodesById,
     required RoutePlanner planner,
     required String? transitionGroup,
+    bool continuing = false,
   }) {
     final found = findTransitionOptions(
       start: start,
       toFloor: destination.floor!,
       nodes: nodes,
       planner: planner,
+      destination: destination,
     );
-    final options = found.available;
-    final chosen = options.where((o) => o.group == transitionGroup).firstOrNull;
+    // Seçilmiş geçiş (yolculuk sürerken) en yakın olmasa da korunur; yeni
+    // seçimde her türün yalnızca en yakını sunulur.
+    final chosen = found.available
+        .where((o) => o.group == transitionGroup)
+        .firstOrNull;
+    final options = nearestPerKind(found.available);
 
     if (chosen == null) {
       if (options.isEmpty) {
@@ -1541,12 +1789,13 @@ class HomeController extends GetxController with WidgetsBindingObserver {
     final option = chosen ?? options.single;
 
     final cardlessStairs = option.here.isCardless;
+    final panel = !continuing || stepPanelOpen.value;
     if (option.here.id == start.id && cardlessStairs) {
       // Merdivenin başındasınız (tahmini konum): talimat okunur, "tamam"
-      // beklenir.
+      // (ya da "Sonraki adım" düğmesi) beklenir.
       final lines = [
         stairsInstruction(option),
-        RouteMessages.stairsDonePrompt(option),
+        RouteMessages.stairsDonePrompt(option, panel: panel),
       ];
       return _RouteOutcome(
         RouteStatus.changeFloor,
@@ -1556,6 +1805,7 @@ class HomeController extends GetxController with WidgetsBindingObserver {
         floorChangeAt: start.id,
         waitsOk: true,
         stairs: option,
+        fresh: !continuing,
       );
     }
     if (option.here.id == start.id) {
@@ -1574,30 +1824,43 @@ class HomeController extends GetxController with WidgetsBindingObserver {
         nodeIds: {start.id!, option.there.id!},
         transitionGroup: option.group,
         floorChangeAt: start.id,
+        fresh: !continuing,
       );
     }
 
     final route = option.route;
+    // Yolculuğun başında iki kattaki toplam yürüyüş bir kez söylenir.
+    final trip = option.tripMeters;
+    final tripDistance = continuing || trip == null
+        ? null
+        : 'yaklaşık ${formatDistance(trip, _stepLength)}';
+    String summary(String legDistance) => continuing
+        ? RouteMessages.continuingVia(destination, option)
+        : transitionRouteSummary(
+            destination,
+            option,
+            legDistance,
+            tripDistance: tripDistance,
+          );
+    final arrivalHint = !cardlessStairs
+        ? transitionArrivalHint
+        : panel
+        ? RouteMessages.stairsWalkHintPanel
+        : RouteMessages.stairsWalkHint;
     return _walkOutcome(
       route: route,
       start: start,
       legTarget: option.here,
       nodesById: nodesById,
-      guidedSummary: (distance) =>
-          transitionRouteSummary(destination, option, distance),
-      guidedArrivalHint: cardlessStairs
-          ? stairsInstruction(option)
-          : transitionArrivalHint,
-      plainSummary: transitionRouteSummary(
-        destination,
-        option,
+      guidedSummary: summary,
+      guidedArrivalHint: arrivalHint,
+      plainSummary: summary(
         formatDistance(route.totalDistanceMeters, _stepLength),
       ),
-      plainArrivalHint: cardlessStairs
-          ? stairsInstruction(option)
-          : transitionArrivalHint,
+      plainArrivalHint: arrivalHint,
       transitionGroup: option.group,
       stairs: cardlessStairs ? option : null,
+      fresh: !continuing,
     );
   }
 
@@ -1608,15 +1871,36 @@ class HomeController extends GetxController with WidgetsBindingObserver {
     _RouteOutcome outcome, {
     String? header,
   }) async {
+    final navigating =
+        outcome.status == RouteStatus.found ||
+        outcome.status == RouteStatus.changeFloor;
+    final opensPanel = outcome.fresh && navigating;
     final lines = [?header, ...outcome.lines];
-    final spoken = [?header, outcome.spokenText].join(' ');
-    if (outcome.status == RouteStatus.found && outcome.steps.isNotEmpty) {
-      if (request == _routeRequest) {
+    final spoken = [
+      ?header,
+      // Merdivenin başında başlayan yolculukta adım ekranı burada tanıtılır
+      // (yürüyüş rotasında özetten sonra tanıtılır).
+      if (opensPanel && outcome.status == RouteStatus.changeFloor)
+        RouteMessages.stepPanelIntro,
+      outcome.spokenText,
+    ].join(' ');
+    if (request == _routeRequest && navigating) {
+      if (outcome.status == RouteStatus.found && outcome.steps.isNotEmpty) {
         _stepGroupStart = 0;
         _stepIndex = _stepAt(0).end;
+        _showSteps(0, _stepIndex!);
+      } else if (outcome.status == RouteStatus.changeFloor) {
+        stepPanelTitle.value = 'Kat değiştirme';
+        stepPanelText.value = outcome.lines.join('\n\n');
       }
+      if (opensPanel) stepPanelOpen.value = true;
+    } else if (request == _routeRequest) {
+      stepPanelOpen.value = false;
     }
-    if (outcome.status == RouteStatus.chooseTransition || outcome.waitsOk) {
+    // Adım ekranı açıksa adım sonrası mikrofon açılmaz; seçim sorusu ise
+    // her zaman cevap bekler.
+    if (outcome.status == RouteStatus.chooseTransition ||
+        (outcome.waitsOk && !_stepsByButton)) {
       if (request != _routeRequest) return;
       routeStatus.value = outcome.status;
       routeLines.assignAll(lines);
@@ -1638,6 +1922,11 @@ class HomeController extends GetxController with WidgetsBindingObserver {
     if (request != _routeRequest) return;
     routeStatus.value = status;
     routeLines.assignAll(lines);
+    // Yolculuk bitti ya da başka bir sonuç (varış, bulunamadı...): adım
+    // ekranı kapanır, sonuç ana ekranda okunur.
+    if (status != RouteStatus.found && status != RouteStatus.changeFloor) {
+      stepPanelOpen.value = false;
+    }
     final text = spoken ?? lines.join(' ');
     _lastAnnouncement = text;
     _lastPublished = text;
@@ -1720,6 +2009,8 @@ String stepSentence(int index, String line) =>
   List<double> meters = const [],
   double stepLength = HomeController.defaultStepLength,
   int maxShortSteps = shortStepMaxSteps,
+  Set<int> standalone = const {},
+  bool panel = false,
   String? finalPrompt,
 }) {
   if (steps.length == 1) {
@@ -1737,6 +2028,7 @@ String stepSentence(int index, String line) =>
     meters: meters,
     stepLength: stepLength,
     maxShortSteps: maxShortSteps,
+    standalone: standalone,
   );
   final last = end == steps.length - 1;
   final atCard = end == cardStep && !last;
@@ -1748,7 +2040,7 @@ String stepSentence(int index, String line) =>
         finalPrompt ?? RouteMessages.lastStep
       else if (atCard)
         RouteMessages.continueHint
-      else if (index == 0)
+      else if (index == 0 && !panel)
         RouteMessages.stepByStepHint,
     ].join(' '),
     waitsOk: waitsOk,
@@ -1777,6 +2069,10 @@ bool isShortStep(
 /// talimatlar sonrakine eklenir; kart noktasına varan talimat ([cardStep])
 /// ve son talimat grubu bitirir (kart okutulmadan ilerlenmez). Mesafesi
 /// bilinmeyen talimat kısa sayılmaz.
+///
+/// [standalone] talimatlar (asansöre/merdivene varış, merdiven talimatı)
+/// hiçbir grupla birleşmez: önlerindeki kısa talimat grubu orada biter ve
+/// kendileri tek başına okunup onay bekler.
 @visibleForTesting
 int stepGroupEnd(
   int count,
@@ -1785,10 +2081,13 @@ int stepGroupEnd(
   List<double> meters = const [],
   double stepLength = HomeController.defaultStepLength,
   int maxShortSteps = shortStepMaxSteps,
+  Set<int> standalone = const {},
 }) {
   var end = start;
   while (end < count - 1 &&
       end != cardStep &&
+      !standalone.contains(end) &&
+      !standalone.contains(end + 1) &&
       end < meters.length &&
       isShortStep(meters[end], stepLength, maxShortSteps)) {
     end++;
@@ -1807,6 +2106,7 @@ int previousStepGroupStart(
   List<double> meters = const [],
   double stepLength = HomeController.defaultStepLength,
   int maxShortSteps = shortStepMaxSteps,
+  Set<int> standalone = const {},
 }) {
   var start = 0;
   var previous = 0;
@@ -1820,6 +2120,7 @@ int previousStepGroupStart(
           meters: meters,
           stepLength: stepLength,
           maxShortSteps: maxShortSteps,
+          standalone: standalone,
         ) +
         1;
   }

@@ -3,6 +3,7 @@ import 'package:flutter_blind_navigation/model/navigation_node.dart';
 import 'package:flutter_blind_navigation/modules/test_page/basic_test_controller.dart';
 import 'package:flutter_blind_navigation/modules/test_page/graph_map_page.dart';
 import 'package:flutter_blind_navigation/modules/home/home_controller.dart';
+import 'package:flutter_blind_navigation/modules/home/home_layout.dart';
 import 'package:get/get.dart';
 
 class BasicTestPage extends GetView<BasicTestController> {
@@ -120,6 +121,8 @@ class BasicTestPage extends GetView<BasicTestController> {
               ],
             ),
             const Divider(),
+            const _LayoutSection(),
+            const Divider(),
             const _VoiceCommandsSection(),
             const Divider(),
             const _StepDataSection(),
@@ -129,6 +132,48 @@ class BasicTestPage extends GetView<BasicTestController> {
             const _GraphSection(),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Ana ekran düzeni (A/B/C): sahada hangisinin uygun olduğunu karşılaştırmak
+/// için. Seçim kaydedilir.
+class _LayoutSection extends StatelessWidget {
+  const _LayoutSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    if (!Get.isRegistered<HomeController>()) {
+      return const Text('Ana ekran henüz açılmadı.');
+    }
+    final home = Get.find<HomeController>();
+    return Obx(
+      () => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            header: true,
+            child: Text('Ana ekran düzeni', style: text.titleMedium),
+          ),
+          RadioGroup<HomeLayout>(
+            groupValue: home.layout.value,
+            onChanged: (v) {
+              if (v != null) home.setLayout(v);
+            },
+            child: Column(
+              children: [
+                for (final l in HomeLayout.values)
+                  RadioListTile<HomeLayout>(
+                    value: l,
+                    title: Text(l.label),
+                    subtitle: Text(l.description),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -30,9 +30,20 @@ const _aToC = [
 ];
 
 /// Seste özet + yalnızca ilk talimat okunur. Gerçek kartlarda her nokta
-/// kartlı olduğundan ilk talimat bir kart noktasında biter.
-String _spokenMulti(List<String> lines) =>
-    [lines[0], '1. adım: ${lines[1]}', RouteMessages.continueHint].join(' ');
+/// kartlı olduğundan ilk talimat bir kart noktasında biter. v9: yolculuğun
+/// başında adım ekranı tanıtılır ve talimat sayısı söylenir ("Talimat"
+/// komutu gibi).
+String _spokenMulti(List<String> lines) => [
+  lines[0],
+  RouteMessages.stepPanelIntro,
+  RouteMessages.stepCount(lines.length - 2),
+  '1. adım: ${lines[1]}',
+  RouteMessages.continueHint,
+].join(' ');
+
+/// Tek talimatlı rota: talimat sayısı söylenmez.
+String _spokenSingle(List<String> lines) =>
+    [lines[0], RouteMessages.stepPanelIntro, ...lines.skip(1)].join(' ');
 
 /// Gerçek kartlarla uçtan uca akış: kart okut → hedefi söyle → (kısmi
 /// eşleşmede onayla) → rota seslendirilir → yolda kart okut → yeniden
@@ -98,7 +109,7 @@ void main() {
     test('adlı oda', () async {
       await scan(cardAUid);
       expect(controller.locationStatus.value, LocationStatus.verified);
-      expect(lastSpoken(), "Konumunuz: Profesör Ali Veli'nin Odası.");
+      expect(lastSpoken(), "Konumunuz: Ali Veli'nin Odası.");
     });
 
     test('sayı adlı oda "numaralı oda" olarak okunur', () async {
@@ -172,7 +183,7 @@ void main() {
 
         expect(controller.routeStatus.value, RouteStatus.found);
         expect(controller.routeLines, _aToB);
-        expect(lastSpoken(), _aToB.join(' '));
+        expect(lastSpoken(), _spokenSingle(_aToB));
       },
     );
 
@@ -189,13 +200,14 @@ void main() {
       await scan(cardCUid);
       await sayAndConfirm('Ali Veli');
 
+      // v9: unvanlar okunmaz ("Profesör" atlanır).
       expect(controller.routeLines, [
-        "Profesör Ali Veli'nin Odası için rota hazır. "
+        "Ali Veli'nin Odası için rota hazır. "
             'Toplam 8 metre (yaklaşık 12 adım).',
         'İlk önce geri dönün ve 3 metre (yaklaşık 5 adım) ilerleyin. '
             'Sonraki nokta: Toplantı Odası 1.',
         'Son olarak geri dönün ve 5 metre (yaklaşık 8 adım) ilerleyin. '
-            "Varış noktası: Profesör Ali Veli'nin Odası, sağınızdaki kapı.",
+            "Varış noktası: Ali Veli'nin Odası, sağınızdaki kapı.",
         RouteMessages.repeatHintMulti,
       ]);
     });
@@ -207,7 +219,7 @@ void main() {
       expect(controller.routeStatus.value, RouteStatus.ambiguous);
       expect(
         lastSpoken(),
-        '"oda" için birden fazla yer bulundu: Profesör Ali Veli\'nin Odası, '
+        '"oda" için birden fazla yer bulundu: Ali Veli\'nin Odası, '
         'Toplantı Odası 1, 103 numaralı oda. Lütfen tam adını söyleyin.',
       );
     });
@@ -357,12 +369,15 @@ void main() {
       expect(controller.routeStatus.value, RouteStatus.found);
       expect(controller.routeLines, [
         'Konumunuz: Toplantı Odası 1. Doğru yoldasınız.',
-        '103 numaralı oda için rota hazır. Toplam 3 metre (yaklaşık 5 adım).',
+        // v9: toplam mesafe yalnızca yolculuğun başında söylenir.
+        'Hedef: 103 numaralı oda. Rota devam ediyor.',
         'Sağa dönün ve 3 metre (yaklaşık 5 adım) ilerleyin. '
             'Varış noktası: 103 numaralı oda, sağınızdaki kapı.',
         RouteMessages.repeatHint,
       ]);
-      expect(lastSpoken(), controller.routeLines.join(' '));
+      // Seste özet satırı yok: konum + sıradaki talimat.
+      final lines = controller.routeLines;
+      expect(lastSpoken(), [lines[0], lines[2], lines[3]].join(' '));
     });
 
     test('hedef kart: varış ve kapı tarafı bildirilir, tarif biter', () async {
@@ -390,7 +405,7 @@ void main() {
 
       expect(controller.routeLines, [
         'Konumunuz: 103 numaralı oda. Rotadan çıktınız. Yeni rota hesaplandı.',
-        'Toplantı Odası 1 için rota hazır. Toplam 3 metre (yaklaşık 5 adım).',
+        'Hedef: Toplantı Odası 1. Rota devam ediyor.',
         'Geri dönün ve 3 metre (yaklaşık 5 adım) ilerleyin. '
             'Varış noktası: Toplantı Odası 1, solunuzdaki kapı.',
         RouteMessages.repeatHint,
@@ -445,7 +460,7 @@ void main() {
       await say('Ben neredeyim');
       expect(
         lastSpoken(),
-        "Konumunuz: Profesör Ali Veli'nin Odası. Hedef: 103 numaralı oda. "
+        "Konumunuz: Ali Veli'nin Odası. Hedef: 103 numaralı oda. "
         '${_aToC[1]}',
       );
     });
@@ -468,7 +483,7 @@ void main() {
       await say('Hangi odalar var?');
       expect(
         lastSpoken(),
-        "Kayıtlı yerler: Profesör Ali Veli'nin Odası, Toplantı Odası 1, "
+        "Kayıtlı yerler: Ali Veli'nin Odası, Toplantı Odası 1, "
         '103 numaralı oda.',
       );
     });

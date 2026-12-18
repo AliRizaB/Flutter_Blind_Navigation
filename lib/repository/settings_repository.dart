@@ -9,6 +9,9 @@ abstract class SettingKeys {
 
   /// Adım uzunluğu (metre); metreyi yaklaşık adıma çevirmek için.
   static const stepLength = 'step_length_m';
+
+  /// Ana ekran düzeni (`HomeLayout.name`); geliştirici ekranından seçilir.
+  static const homeLayout = 'home_layout';
 }
 
 /// `settings` tablosu: kalıcı kullanıcı ayarları (anahtar-değer).
@@ -18,6 +21,13 @@ class SettingsRepository {
   SettingsRepository(this._db);
 
   Future<double?> getDouble(String key) async {
+    final value = await getString(key);
+    return value == null ? null : double.tryParse(value);
+  }
+
+  Future<void> setDouble(String key, double value) => setString(key, '$value');
+
+  Future<String?> getString(String key) async {
     final rows = await _db.query(
       DBConstants.settingsTable,
       where: '${DBConstants.settingKey} = ?',
@@ -25,13 +35,13 @@ class SettingsRepository {
       limit: 1,
     );
     if (rows.isEmpty) return null;
-    return double.tryParse(rows.first[DBConstants.settingValue] as String);
+    return rows.first[DBConstants.settingValue] as String;
   }
 
-  Future<void> setDouble(String key, double value) async {
+  Future<void> setString(String key, String value) async {
     await _db.insert(DBConstants.settingsTable, {
       DBConstants.settingKey: key,
-      DBConstants.settingValue: '$value',
+      DBConstants.settingValue: value,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 }

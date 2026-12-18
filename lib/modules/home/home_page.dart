@@ -5,7 +5,8 @@ import 'package:get/get.dart';
 
 import 'package:flutter_blind_navigation/model/navigation_node.dart';
 import 'package:flutter_blind_navigation/modules/home/home_controller.dart';
-import 'package:flutter_blind_navigation/modules/home/place_picker_page.dart';
+import 'package:flutter_blind_navigation/modules/home/home_layout.dart';
+import 'package:flutter_blind_navigation/modules/home/home_layouts.dart';
 import 'package:flutter_blind_navigation/modules/test_page/basic_test_page.dart';
 import 'package:flutter_blind_navigation/routing/destination_matcher.dart';
 import 'package:flutter_blind_navigation/routing/floor_transition.dart';
@@ -32,41 +33,105 @@ import 'package:flutter_blind_navigation/theme/app_theme.dart';
 /// Düğmelerin yeri sabittir: boyu değişebilen rota kartı en alttadır ve
 /// duyulan metin sabit yükseklikte bir alanda gösterilir; böylece STT
 /// hatası veya yeni rota mikrofon/NFC düğmesini kaydırmaz.
+///
+/// v9: düzen ([HomeLayout]) geliştirici ekranından seçilir: A bu klasik
+/// ekran, B ve C kaydırmasız tek sayfa düzenleridir ([BigMicLayout],
+/// [QuadrantLayout]). Yolculukta üç düzende de ekranı kaplayan adım ekranı
+/// ([StepPanel]) açılır; geri tuşu onu kapatır.
 class HomePage extends GetView<HomeController> {
   const HomePage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              excludeFromSemantics: true,
-              onDoubleTap: () {
-                if (controller.sttAvailable.value) controller.toggleListening();
-              },
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                children: const [
-                  _Ordered(3, _Header()),
-                  SizedBox(height: 20),
-                  _Ordered(4, _ManualLocationCard()),
-                  SizedBox(height: 32),
-                  _Ordered(0, _MicSection()),
-                  SizedBox(height: 32),
-                  _Ordered(2, _NfcCard()),
-                  _Ordered(1, _RouteCard()),
-                ],
-              ),
+    return Obx(() {
+      final layout = controller.layout.value;
+      final panel = controller.stepPanelOpen.value;
+      final choice =
+          layout == HomeLayout.quadrants &&
+          hasPendingChoice(
+            controller.routeStatus.value,
+            controller.transitionOptions.toList(),
+          );
+      return PopScope(
+        canPop: !panel,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && controller.stepPanelOpen.value) {
+            controller.closeStepPanel();
+          }
+        },
+        child: Scaffold(
+          body: SafeArea(
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 560),
+                      child: switch (layout) {
+                        HomeLayout.classic => const _ClassicBody(),
+                        HomeLayout.bigMic => const BigMicLayout(),
+                        HomeLayout.quadrants => const QuadrantLayout(),
+                      },
+                    ),
+                  ),
+                ),
+                if (kDebugMode && layout != HomeLayout.classic && !panel)
+                  const Positioned(top: 0, right: 0, child: _DebugButton()),
+                if (choice && !panel)
+                  const Positioned.fill(child: ChoicePanel()),
+                if (panel) const Positioned.fill(child: StepPanel()),
+              ],
             ),
           ),
         ),
+      );
+    });
+  }
+}
+
+/// Düzen A: v8'e kadarki kaydırılan ekran.
+class _ClassicBody extends GetView<HomeController> {
+  const _ClassicBody();
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      excludeFromSemantics: true,
+      onDoubleTap: () {
+        if (controller.sttAvailable.value) controller.toggleListening();
+      },
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        children: const [
+          _Ordered(3, _Header()),
+          SizedBox(height: 20),
+          _Ordered(4, _ManualLocationCard()),
+          SizedBox(height: 32),
+          _Ordered(0, _MicSection()),
+          SizedBox(height: 32),
+          _Ordered(2, _NfcCard()),
+          _Ordered(1, _RouteCard()),
+        ],
       ),
     );
   }
+}
+
+/// Geliştirici ekranı düğmesi (yalnızca debug derlemesinde).
+class _DebugButton extends StatelessWidget {
+  const _DebugButton();
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: 'Paket test ekranı (geliştirici)',
+    iconSize: 28,
+    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+    icon: const Icon(Icons.bug_report_outlined),
+    onPressed: () => Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const BasicTestPage())),
+  );
 }
 
 /// TalkBack okuma sırasını ekrandaki yerden bağımsız belirler.
@@ -118,16 +183,7 @@ class _Header extends StatelessWidget {
             ),
           ),
         ),
-        if (kDebugMode)
-          IconButton(
-            tooltip: 'Paket test ekranı (geliştirici)',
-            iconSize: 28,
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            icon: const Icon(Icons.bug_report_outlined),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const BasicTestPage()),
-            ),
-          ),
+        if (kDebugMode) const _DebugButton(),
       ],
     );
   }
@@ -138,12 +194,8 @@ class _Header extends StatelessWidget {
 class _ManualLocationCard extends GetView<HomeController> {
   const _ManualLocationCard();
 
-  Future<void> _open(BuildContext context) async {
-    final node = await Navigator.of(context).push<NavigationNode>(
-      MaterialPageRoute(builder: (_) => const PlacePickerPage()),
-    );
-    if (node != null) await controller.selectDestination(node);
-  }
+  Future<void> _open(BuildContext context) =>
+      openPlacePicker(context, controller);
 
   @override
   Widget build(BuildContext context) {
@@ -422,6 +474,24 @@ class _RouteCard extends GetView<HomeController> {
                   const SizedBox(height: 12),
                   _TransitionButton(option),
                 ],
+                if (controller.hasActiveSteps &&
+                    !controller.stepPanelOpen.value) ...[
+                  const SizedBox(height: 12),
+                  Semantics(
+                    button: true,
+                    label: 'Adım ekranını aç',
+                    hint:
+                        'Büyük Önceki adım ve Sonraki adım düğmelerini açar; '
+                        'bulunulan adım okunur.',
+                    excludeSemantics: true,
+                    onTap: controller.openStepPanel,
+                    child: FilledButton.icon(
+                      onPressed: controller.openStepPanel,
+                      icon: const Icon(Icons.directions_walk),
+                      label: const Text('Adım ekranını aç'),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -525,13 +595,13 @@ class _NfcCard extends GetView<HomeController> {
             LocationStatus.verified => _Status(
               Icons.check_circle_outline,
               AppColors.success,
-              'Konum doğrulandı: ${spokenPlaceName(node?.name ?? '')}',
+              'Konum doğrulandı: ${shortPlaceName(node?.name ?? '')}',
             ),
             LocationStatus.estimated => _Status(
               Icons.stairs_outlined,
               AppColors.warning,
               'Tahmini konum (merdivenle): '
-              '${spokenPlaceName(node?.name ?? '')}. '
+              '${shortPlaceName(node?.name ?? '')}. '
               'İlk kart okununca doğrulanır.',
             ),
             LocationStatus.unknownTag => const _Status(

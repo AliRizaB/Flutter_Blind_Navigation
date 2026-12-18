@@ -83,6 +83,9 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: BasicTestPage()));
     expect(find.text('Kısa talimat sınırı: 5 adım'), findsOneWidget);
 
+    // v9: üstte ana ekran düzeni seçimi var; düğme aşağıda kalabilir.
+    await tester.ensureVisible(find.byTooltip('Kısa talimat sınırını artır'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Kısa talimat sınırını artır'));
     await tester.pumpAndSettle();
     expect(home.shortStepLimit, 6);

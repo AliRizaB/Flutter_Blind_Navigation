@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:flutter_blind_navigation/model/navigation_node.dart';
+import 'package:flutter_blind_navigation/model/node_connections.dart';
 import 'package:flutter_blind_navigation/routing/floor_transition.dart';
 import 'package:flutter_blind_navigation/routing/route_planner.dart';
 
@@ -78,6 +79,112 @@ void main() {
         repeat: false,
       );
       expect(without[1], 'Merdivenden yukarı çıkın ve 1. kata gelin.');
+    });
+  });
+
+  group('v9: en yakın asansör ve merdiven', () {
+    NavigationNode node(int id, NodeKind kind, String name) =>
+        NavigationNode(id: id, name: name, floor: 0, kind: kind);
+    TransitionOption opt(NavigationNode here, NodeKind kind, double meters) =>
+        TransitionOption(
+          group: 'G${here.id}',
+          kind: kind,
+          here: here,
+          there: _stairs(90 + here.id!, 1),
+          route: RouteResult(
+            connections: [
+              NodeConnections(
+                startNodeId: 0,
+                destinationNodeId: here.id!,
+                distance: meters,
+                direction: TurnDirection.forward,
+              ),
+            ],
+          ),
+        );
+
+    final sagMerdiven = opt(
+      node(1, NodeKind.stairs, 'Sağ merdiven'),
+      NodeKind.stairs,
+      7,
+    );
+    final asansor = opt(
+      node(2, NodeKind.elevator, 'Asansör'),
+      NodeKind.elevator,
+      12,
+    );
+    final solMerdiven = opt(
+      node(3, NodeKind.stairs, 'Sol merdiven'),
+      NodeKind.stairs,
+      49.4,
+    );
+
+    test('her türün yalnızca en yakını kalır, sıra korunur', () {
+      expect(nearestPerKind([sagMerdiven, asansor, solMerdiven]), [
+        sagMerdiven,
+        asansor,
+      ]);
+      expect(nearestPerKind([sagMerdiven, solMerdiven]), [sagMerdiven]);
+    });
+
+    test('istem ad okumaz: "merdiven" ya da "asansör" sorulur', () {
+      expect(buildTransitionPrompt(destination, [sagMerdiven, asansor]), [
+        'P204 (Sentetik Kişi) 1. katta. Merdivenle mi, asansörle mi gitmek '
+            'istersiniz?',
+        'Merdiven: yaklaşık 7 metre uzakta.',
+        'Asansör: yaklaşık 12 metre uzakta.',
+        'Seçmek için "merdiven" ya da "asansör" deyin veya ekrandaki düğmeye '
+            'dokunun.',
+      ]);
+    });
+
+    test('"sağ merdiven" de, yalnızca "merdiven" de tek merdiveni seçer', () {
+      final options = [sagMerdiven, asansor];
+      expect(matchTransitionChoice('merdiven', options), sagMerdiven);
+      expect(matchTransitionChoice('sağ merdivenden', options), sagMerdiven);
+      expect(matchTransitionChoice('asansörle', options), asansor);
+    });
+
+    test('yolculuğun başında iki katın toplamı söylenir', () {
+      expect(
+        transitionRouteSummary(
+          destination,
+          sagMerdiven,
+          'yaklaşık 7 metre',
+          tripDistance: 'yaklaşık 37,7 metre',
+        ),
+        'P204 (Sentetik Kişi) 1. katta. Toplam yol yaklaşık 37,7 metre; '
+        'arada merdivenle kat değiştireceksiniz. Önce Sağ merdiven noktasına '
+        'gidin: yaklaşık 7 metre.',
+      );
+      // Diğer kattaki yol bilinmiyorsa eski özet.
+      expect(
+        transitionRouteSummary(destination, sagMerdiven, 'yaklaşık 7 metre'),
+        'P204 (Sentetik Kişi) 1. katta. Önce Sağ merdiven noktasına gidin: '
+        'toplam yaklaşık 7 metre.',
+      );
+    });
+
+    test('toplam yürüyüş: bu kat + diğer kat', () {
+      final withOnward = TransitionOption(
+        group: 'G',
+        kind: NodeKind.stairs,
+        here: sagMerdiven.here,
+        there: sagMerdiven.there,
+        route: sagMerdiven.route,
+        onward: RouteResult(
+          connections: [
+            NodeConnections(
+              startNodeId: 91,
+              destinationNodeId: 9,
+              distance: 30.7,
+              direction: TurnDirection.forward,
+            ),
+          ],
+        ),
+      );
+      expect(withOnward.tripMeters, closeTo(37.7, 1e-9));
+      expect(sagMerdiven.tripMeters, isNull);
     });
   });
 }
