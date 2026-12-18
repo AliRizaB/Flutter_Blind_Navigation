@@ -156,6 +156,21 @@ flutter run --debug -d <PHONE_ID> --dart-define-from-file=build\field_seed.defin
 | 8.11 | Any spoken name with a title (A blok) | Titles (Prof. Dr., Doç. Dr., Dr. Öğr. Üyesi, Arş. Gör.) are not read | ☐ |
 | 8.12 | Debug menu → **Ana ekran düzeni** → B, then C | B: one page, big mic, choices in the fixed bottom area. C: four big buttons; choices (Evet/Hayır, Merdiven/Asansör) open as a full-screen popup with "Vazgeç". The choice is kept after restarting the app. | ☐ |
 
+## 9. Prototype v10 checks
+
+| # | Do / Say | Expected | ✓ |
+|---|---|---|---|
+| 9.1 | Start a trip and don't touch the phone for longer than the screen timeout | The screen stays on; the next card is still read | ☐ |
+| 9.2 | Arrive (scan the destination card), wait past the screen timeout | The screen turns off normally again | ☐ |
+| 9.3 | Tap **Sonraki adım** / **Önceki adım** | One short buzz / two short buzzes | ☐ |
+| 9.4 | Tap **Sonraki adım** until the last step | Three strong buzzes on the last step | ☐ |
+| 9.5 | Tap **Kayboldum** (top right of the step screen) | Two strong buzzes; *"Son okunan kart: … Hedef: … Bulunduğunuz adım: … Oradan en yakın kartlı noktalar: …, yaklaşık … metre; … Durun ve yakındaki duvarlarda, kapı kenarlarında bir kart arayın…"*; the mic does **not** open | ☐ |
+| 9.6 | Scan any other card after 9.5 | Normal re-route ("Rotadan çıktınız. Yeni rota hesaplandı." or "Doğru yoldasınız") | ☐ |
+| 9.7 | Layout C, tap **Listeden hedef seç** (TalkBack off) | *"Hedef seçme listesi açıldı, N yer var…"* | ☐ |
+| 9.8 | Tap one place once, then the same place again | First tap reads its name and floor and marks it; second tap starts the route | ☐ |
+| 9.9 | Same as 9.7–9.8 with TalkBack on | The app does not talk over TalkBack; a double tap selects at once | ☐ |
+| 9.10 | Outside the step screen, say *"Kayboldum"* | Same answer as 9.5 | ☐ |
+
 ## Notes
 
 Write down anything that sounded wrong, with the `[STT] Duyulan: "…"` and

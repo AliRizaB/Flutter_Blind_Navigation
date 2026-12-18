@@ -100,18 +100,22 @@ class BigButton extends StatelessWidget {
   }
 }
 
-/// Üstte, ekranın tam genişliğinde "Kapat"/"Vazgeç" düğmesi.
+/// Üstteki "Kapat"/"Vazgeç"/"Kayboldum" düğmesi (72 px yükseklik).
 class _TopBarButton extends StatelessWidget {
   final String label;
   final String semanticLabel;
   final String hint;
   final VoidCallback onTap;
+  final IconData icon;
+  final Color color;
 
   const _TopBarButton({
     required this.label,
     required this.semanticLabel,
     required this.hint,
     required this.onTap,
+    this.icon = Icons.close,
+    this.color = AppColors.textPrimary,
   });
 
   @override
@@ -127,15 +131,15 @@ class _TopBarButton extends StatelessWidget {
       child: OutlinedButton.icon(
         onPressed: onTap,
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.textPrimary,
-          side: const BorderSide(color: AppColors.textPrimary, width: 2),
+          foregroundColor: color,
+          side: BorderSide(color: color, width: 2),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
           ),
           textStyle: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
         ),
-        icon: const Icon(Icons.close, size: 36),
-        label: Text(label),
+        icon: Icon(icon, size: 36),
+        label: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
       ),
     ),
   );
@@ -188,21 +192,44 @@ class StepPanel extends GetView<HomeController> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(
-            sortKey: const OrdinalSortKey(2),
-            child: _TopBarButton(
-              label: 'Kapat',
-              semanticLabel: 'Adım ekranını kapat',
-              hint:
-                  'Ana ekrana döner. Yol tarifi ve sesli komutlar devam eder.',
-              onTap: controller.closeStepPanel,
-            ),
+          // Üst sıra: solda "Kapat", sağda "Kayboldum". Yolculukta mikrofon
+          // kullanılmaz; kaybolan kullanıcı düğmeyle yardım ister.
+          Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  sortKey: const OrdinalSortKey(3),
+                  child: _TopBarButton(
+                    label: 'Kapat',
+                    semanticLabel: 'Adım ekranını kapat',
+                    hint: 'Sol üst köşe. Ana ekrana döner. Yol tarifi ve '
+                        'sesli komutlar devam eder.',
+                    onTap: controller.closeStepPanel,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Semantics(
+                  sortKey: const OrdinalSortKey(2),
+                  child: _TopBarButton(
+                    label: 'Kayboldum',
+                    semanticLabel: 'Kayboldum',
+                    hint: 'Sağ üst köşe. Son okunan kartı, bulunduğunuz adımı '
+                        've en yakın kartları söyler.',
+                    icon: Icons.help_outline_rounded,
+                    color: AppColors.warning,
+                    onTap: controller.lost,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           Expanded(
             flex: 2,
             child: Semantics(
-              sortKey: const OrdinalSortKey(3),
+              sortKey: const OrdinalSortKey(4),
               container: true,
               child: Obx(
                 () => Card(
@@ -515,7 +542,7 @@ class MicButton extends GetView<HomeController> {
 
 /// Düzen B: kaydırma yok. Üstte durum şeridi, ortada büyük mikrofon, altta
 /// sabit seçim alanı: bekleyen seçim varsa onun düğmeleri, yolculuk
-/// sürüyorsa "Adım ekranı", yoksa "Yer listesi" ve "Tekrar et".
+/// sürüyorsa "Adım ekranı", yoksa "Listeden hedef seç" ve "Tekrar et".
 class BigMicLayout extends GetView<HomeController> {
   const BigMicLayout({super.key});
 
@@ -570,7 +597,7 @@ class BigMicLayout extends GetView<HomeController> {
 }
 
 /// Düzen C: kaydırma yok. Üstte durum şeridi, altında dört büyük düğme:
-/// Konuş, Tekrar et, Neredeyim, Yer listesi (yolculukta "Adım ekranı").
+/// Konuş, Tekrar et, Neredeyim, Listeden hedef seç (yolculukta "Adım ekranı").
 /// Seçimler ekranı kaplayan pencerede çıkar ([ChoicePanel]).
 class QuadrantLayout extends GetView<HomeController> {
   const QuadrantLayout({super.key});
@@ -662,8 +689,9 @@ class _RepeatButton extends GetView<HomeController> {
 class _PlacesButton extends GetView<HomeController> {
   @override
   Widget build(BuildContext context) => BigButton(
-    label: 'Yer listesi',
-    hint: 'Kayıtlı yerlerin listesi açılır; gitmek istediğiniz yeri seçin.',
+    label: 'Listeden hedef seç',
+    hint: 'Konuşmadan hedef seçmek için. Gidilecek yerlerin listesi açılır; '
+        'bir yere dokununca adı okunur, seçmek için ona yeniden dokunun.',
     icon: Icons.list_alt_rounded,
     background: Colors.white,
     foreground: AppColors.petrol,

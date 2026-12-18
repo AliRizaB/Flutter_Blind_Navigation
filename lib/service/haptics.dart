@@ -11,6 +11,18 @@ enum HapticCue {
 
   /// Mikrofon açıldı, konuşabilirsiniz.
   listening,
+
+  /// "Sonraki adım" düğmesi: tek kısa titreşim.
+  stepNext,
+
+  /// "Önceki adım" düğmesi: iki kısa titreşim.
+  stepPrevious,
+
+  /// Son adıma gelindi (ya da başka adım yok): uzun, üç vuruşlu titreşim.
+  stepLast,
+
+  /// "Kayboldum" düğmesi: iki güçlü titreşim.
+  lost,
 }
 
 /// Titreşim çalıcı. Testlerde [play] değiştirilerek hangi desenin
@@ -36,6 +48,23 @@ abstract class Haptics {
           await HapticFeedback.heavyImpact();
         case HapticCue.listening:
           await HapticFeedback.mediumImpact();
+        case HapticCue.stepNext:
+          await HapticFeedback.lightImpact();
+        case HapticCue.stepPrevious:
+          await HapticFeedback.lightImpact();
+          await Future<void>.delayed(const Duration(milliseconds: 140));
+          await HapticFeedback.lightImpact();
+        case HapticCue.stepLast:
+          for (var i = 0; i < 3; i++) {
+            if (i > 0) {
+              await Future<void>.delayed(const Duration(milliseconds: 120));
+            }
+            await HapticFeedback.heavyImpact();
+          }
+        case HapticCue.lost:
+          await HapticFeedback.heavyImpact();
+          await Future<void>.delayed(const Duration(milliseconds: 250));
+          await HapticFeedback.heavyImpact();
       }
     } catch (_) {
       // Titreşim desteklenmiyorsa sessizce geçilir.

@@ -198,6 +198,17 @@ void main() {
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
 
+    // TalkBack kapalı: liste açılınca nasıl seçileceği söylenir.
+    expect(tts.spoken, contains(RouteMessages.pickerIntro(6)));
+
+    // İlk dokunuş adı okur, seçmez; ikinci dokunuş seçer.
+    await tester.tap(find.text('Kütüphane'));
+    await tester.pumpAndSettle();
+    expect(find.text('Gidilecek yeri seçin'), findsOneWidget);
+    expect(tts.spoken.last, startsWith('Kütüphane'));
+    expect(tts.spoken.last, endsWith('Seçmek için yeniden dokunun.'));
+    expect(find.text('Seçmek için yeniden dokunun'), findsOneWidget);
+
     await tester.tap(find.text('Kütüphane'));
     await tester.pumpAndSettle();
 

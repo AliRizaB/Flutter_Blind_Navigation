@@ -7,7 +7,13 @@ import 'package:flutter_blind_navigation/routing/destination_matcher.dart';
 import 'package:flutter_blind_navigation/routing/floor_transition.dart';
 import 'package:flutter_blind_navigation/theme/app_theme.dart';
 
-/// Mikrofon kullanmadan hedef seçme listesi ("Manuel Konum Seç").
+/// Mikrofon kullanmadan hedef seçme listesi ("Manuel Konum Seç" /
+/// "Listeden hedef seç").
+///
+/// TalkBack kapalıyken liste sesle anlatılır: açılınca kaç yer olduğu ve
+/// nasıl seçileceği söylenir; bir yere ilk dokunuş adını okur, aynı yere
+/// ikinci dokunuş seçer. TalkBack açıkken TalkBack adı okur ve çift
+/// dokunuş doğrudan seçer.
 ///
 /// Yerler her açılışta veritabanından okunur
 /// ([HomeController.selectablePlaces]); saha verisiyle eklenen yeni NFC
@@ -23,7 +29,13 @@ class PlacePickerPage extends StatefulWidget {
 class _PlacePickerPageState extends State<PlacePickerPage> {
   final HomeController controller = Get.find<HomeController>();
   late final Future<List<NavigationNode>> _places = controller
-      .selectablePlaces();
+      .selectablePlaces()
+      .then((places) {
+        if (mounted && places.isNotEmpty && !controller.screenReaderOn()) {
+          controller.announce(RouteMessages.pickerIntro(places.length));
+        }
+        return places;
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -70,14 +82,36 @@ class _PlacePickerPageState extends State<PlacePickerPage> {
   }
 }
 
-class _PlaceList extends StatelessWidget {
+class _PlaceList extends StatefulWidget {
   final List<NavigationNode> places;
   final int? currentId;
 
   const _PlaceList({required this.places, required this.currentId});
 
   @override
+  State<_PlaceList> createState() => _PlaceListState();
+}
+
+class _PlaceListState extends State<_PlaceList> {
+  /// TalkBack kapalıyken adı okunmuş, ikinci dokunuşu bekleyen yer.
+  int? _armedId;
+
+  void _onTap(NavigationNode place) {
+    final controller = Get.find<HomeController>();
+    if (controller.screenReaderOn() || _armedId == place.id) {
+      Navigator.of(context).pop(place);
+      return;
+    }
+    setState(() => _armedId = place.id);
+    controller.announce(
+      RouteMessages.pickerPreview(place.name, place.floor),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final places = widget.places;
+    final currentId = widget.currentId;
     final text = Theme.of(context).textTheme;
     final floors = places.map((p) => p.floor).toSet().length;
     final children = <Widget>[];
@@ -104,7 +138,14 @@ class _PlaceList extends StatelessWidget {
       }
       first = false;
       lastFloor = place.floor;
-      children.add(_PlaceTile(place, isHere: place.id == currentId));
+      children.add(
+        _PlaceTile(
+          place,
+          isHere: place.id == currentId,
+          armed: place.id == _armedId,
+          onTap: () => _onTap(place),
+        ),
+      );
     }
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
@@ -122,12 +163,20 @@ String _floorTitle(int? floor) {
 class _PlaceTile extends StatelessWidget {
   final NavigationNode place;
   final bool isHere;
+  final bool armed;
+  final VoidCallback onTap;
 
-  const _PlaceTile(this.place, {required this.isHere});
+  const _PlaceTile(
+    this.place, {
+    required this.isHere,
+    required this.armed,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     final details = [
+      if (armed) 'Seçmek için yeniden dokunun',
       if (isHere) 'Buradasınız',
       if (place.isCardless)
         'Merdiven (kart yok)'
@@ -136,6 +185,8 @@ class _PlaceTile extends StatelessWidget {
     ];
     return ListTile(
       minTileHeight: 64,
+      selected: armed,
+      selectedTileColor: AppColors.background,
       leading: Icon(
         isHere ? Icons.my_location : Icons.place_outlined,
         color: AppColors.petrol,
@@ -148,7 +199,7 @@ class _PlaceTile extends StatelessWidget {
         ),
       ),
       subtitle: details.isEmpty ? null : Text(details.join('. ')),
-      onTap: () => Navigator.of(context).pop(place),
+      onTap: onTap,
     );
   }
 }

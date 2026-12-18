@@ -25,6 +25,12 @@ class ListPlacesCommand extends VoiceCommand {
   const ListPlacesCommand();
 }
 
+/// "Kayboldum", "Yolumu kaybettim": son bilinen konum, bulunulan adım ve
+/// en yakın kartlı noktalar.
+class LostCommand extends VoiceCommand {
+  const LostCommand();
+}
+
 /// "Tüm yolu söyle", "Yolun tamamını oku": rotanın bütün adımları.
 class FullRouteCommand extends VoiceCommand {
   const FullRouteCommand();
@@ -78,6 +84,9 @@ VoiceCommand? parseVoiceCommand(String text) {
       (w.contains('burası') && _any(w, (x) => x.startsWith('neresi'))) ||
       _any(w, (x) => x == 'konumum' || x == 'konumumu')) {
     return const WhereAmICommand();
+  }
+  if (_any(w, (x) => x.startsWith('kayboldu') || x.startsWith('kaybett'))) {
+    return const LostCommand();
   }
   if (_any(w, (x) => x == 'kaldı' || x == 'kalan' || x == 'kaldı mı')) {
     return const RemainingCommand();

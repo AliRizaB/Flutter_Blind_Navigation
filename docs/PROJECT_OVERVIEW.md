@@ -111,6 +111,7 @@ of work, and what we suggest doing next.
 | *Talimat*, *Talimatı baştan söyle* | Starts the instructions again from step 1 (with the step count) |
 | *Önceki adım* | Reads the previous instruction; *Tekrar et* repeats the current one |
 | *Neredeyim?*, *Burası neresi?* | Current location, its warning, destination and next step |
+| *Kayboldum*, *Yolumu kaybettim* | Last card read (or estimated location), current step, the two nearest carded points with walking distance, and a request to find and scan a card (v10; also a button on the step screen) |
 | *Ne kadar kaldı?* | Remaining distance in meters and footsteps |
 | *Hangi odalar var?* | Lists all registered places |
 | *Daha yavaş konuş* / *Daha hızlı konuş* / *Normal hızda konuş* | Changes speech rate (saved) |
@@ -260,7 +261,35 @@ stay identical to `tool/field_seed.json` (a test checks this).
 
 ---
 
-## 4. Prototype v9 updates
+## 4. Prototype v10 updates
+
+- **Screen stays on during a trip** (`ScreenAwake`, `wakelock_plus`): on
+  Android NFC cards are read only while the screen is on. Released on
+  arrival, cancel or any non-navigating result. `wakelock_plus` also
+  supports iOS.
+- **Vibration per step button:** "Sonraki adım" one short buzz, "Önceki
+  adım" two short buzzes, reaching the last step three strong buzzes,
+  "Kayboldum" two strong buzzes (`HapticCue`, Flutter `HapticFeedback`,
+  works on Android and iOS; Android follows the system touch-vibration
+  setting).
+- **"Kayboldum" button** in the top-right of the step screen (top-left is
+  "Kapat"), so the user never needs the mic while navigating. It says the
+  last card read (or the estimated location), the current step, the two
+  nearest carded points on the same floor with walking distance from there,
+  and asks the user to stop and find a card. The route is kept; the next
+  card read re-routes as usual. Also a voice command outside the step screen.
+- **Manual destination is clearer:** in layout C (and B) the button is now
+  **"Listeden hedef seç"**. With TalkBack off the list speaks: on open
+  *"Hedef seçme listesi açıldı, N yer var. Bir yere dokununca adı okunur;
+  seçmek için aynı yere yeniden dokunun…"*; the first tap on a place reads
+  its name and floor, a second tap on the same place selects it. With
+  TalkBack on, TalkBack reads the item and a double tap selects directly.
+  The classic layout keeps the "Manuel Konum Seç" card name from the
+  requirements document.
+- **iOS compatibility:** new code only uses packages that support iOS.
+  Still open: NFC UID on iOS and the Info.plist usage texts (section 5).
+
+## 5. Prototype v9 updates
 
 - **Step screen:** large "Önceki adım" (left half) / "Sonraki adım" (right
   half) buttons and a "Kapat" button on top; opens at trip start and is
@@ -277,11 +306,11 @@ stay identical to `tool/field_seed.json` (a test checks this).
 - **Three trial home layouts** (debug menu → "Ana ekran düzeni", saved):
   A classic scrolling screen; B single page with a big mic and a fixed bottom
   area for choices (Evet/Hayır, Merdiven/Asansör); C single page with four big
-  buttons (Konuş, Tekrar et, Neredeyim, Yer listesi / Adım ekranı) and
+  buttons (Konuş, Tekrar et, Neredeyim, Listeden hedef seç / Adım ekranı) and
   choices in a full-screen popup with "Vazgeç". B and C hide technical
   details (card UID, scan state) and only warn when NFC is off.
 
-## 5. Earlier updates
+## 6. Earlier updates
 
 **Build and device**
 - Fixed the Android build (removed the `kotlinOptions` block that Kotlin 2.4 rejects).

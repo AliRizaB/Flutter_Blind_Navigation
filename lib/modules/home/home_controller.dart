@@ -18,6 +18,7 @@ import 'package:flutter_blind_navigation/routing/voice_commands.dart';
 import 'package:flutter_blind_navigation/service/database_service.dart';
 import 'package:flutter_blind_navigation/service/haptics.dart';
 import 'package:flutter_blind_navigation/service/nfc_service.dart';
+import 'package:flutter_blind_navigation/service/screen_awake.dart';
 import 'package:flutter_blind_navigation/service/stt_service.dart';
 import 'package:flutter_blind_navigation/service/tts_service.dart';
 import 'package:get/get.dart';
@@ -159,6 +160,28 @@ abstract class RouteMessages {
       'Rota iptal edildi. Gitmek istediğiniz yeri söyleyin.';
   static const stepPanelClosed =
       'Adım ekranı kapandı. Sesli komutlar çalışmaya devam ediyor.';
+
+  /// "Kayboldum": kart bulup okutma ricası (her cevabın sonunda).
+  static const lostSearch =
+      'Durun ve yakındaki duvarlarda, kapı kenarlarında bir kart arayın. '
+      'Kartı okutunca rota oradan yeniden hesaplanır.';
+  static const lostUnknown = 'Konumunuz henüz bilinmiyor. $lostSearch';
+  static String lostLast(String name, {required bool estimated}) => estimated
+      ? 'Tahmini konumunuz: ${shortPlaceName(name)}; kartla doğrulanmadı.'
+      : 'Son okunan kart: ${shortPlaceName(name)}.';
+  static String lostNearest(List<(String, String)> places) =>
+      'Oradan en yakın kartlı noktalar: '
+      '${places.map((p) => '${shortPlaceName(p.$1)}, yaklaşık ${p.$2}').join('; ')}.';
+
+  /// Hedef listesi açılınca (TalkBack kapalıyken) okunur.
+  static String pickerIntro(int count) =>
+      'Hedef seçme listesi açıldı, $count yer var. Bir yere dokununca adı '
+      'okunur; seçmek için aynı yere yeniden dokunun. Geri dönmek için sol '
+      'üstteki Geri düğmesine dokunun.';
+  static String pickerPreview(String name, int? floor) =>
+      '${shortPlaceName(name)}'
+      '${floor == null ? '' : ', ${floorName(floor)}'}. Seçmek için yeniden '
+      'dokunun.';
 
   /// Asansörle kat değişiminde "sonraki" denirse: kart bekleniyor.
   static const waitCard = 'Diğer kattaki kartı okutunca devam edeceğim.';
@@ -403,8 +426,8 @@ class HomeController extends GetxController with WidgetsBindingObserver {
   final NfcService _nfc = Get.find<NfcService>();
 
   /// TalkBack açık mı? Açıksa mikrofon, TalkBack'in sesi bitsin diye kısa
-  /// bir süre geç açılır. Testlerde değiştirilir.
-  @visibleForTesting
+  /// bir süre geç açılır; hedef listesi de buna göre konuşur. Testlerde
+  /// değiştirilir.
   bool Function() screenReaderOn = () => WidgetsBinding
       .instance
       .platformDispatcher
@@ -550,6 +573,19 @@ class HomeController extends GetxController with WidgetsBindingObserver {
   Worker? _tagWorker;
   Worker? _speechWorker;
   Worker? _noSpeechWorker;
+  Worker? _awakeWorker;
+
+  /// Ekranı açık tutma isteği şu an verili mi?
+  bool _awake = false;
+
+  /// Yolculuk (rota ya da kat değişimi) sürerken ekran açık tutulur;
+  /// bitince (varış, iptal...) sistem ayarına döner.
+  void _keepAwake() {
+    final want = hasActiveSteps;
+    if (want == _awake) return;
+    _awake = want;
+    unawaited(ScreenAwake.set(want));
+  }
 
   /// Her yeni istekte ve etiket okunuşunda artar; geç biten eski bir işlem
   /// bu sayı değiştiyse sonucunu yazmaz.
@@ -574,6 +610,9 @@ class HomeController extends GetxController with WidgetsBindingObserver {
     // Yalnızca nihai STT sonuçları dinlenir; kısmi sonuçlar rota başlatmaz.
     _speechWorker = ever<SttFinalResult?>(_stt.finalResult, _onFinalSpeech);
     _noSpeechWorker = ever<int>(_stt.noSpeechCount, (_) => _onNoSpeech());
+    // Yolculuk sürerken ekran kapanmaz (Android'de NFC ekran kapalıyken
+    // okumaz).
+    _awakeWorker = ever<RouteStatus>(routeStatus, (_) => _keepAwake());
 
     // Görme engelli kullanıcı "NFC taramasını başlat" düğmesini aramak
     // zorunda kalmasın: tarama uygulama açılınca başlar. NFC kapalıysa
@@ -896,6 +935,8 @@ class HomeController extends GetxController with WidgetsBindingObserver {
         await _repeatUnlessPlaceNamed(text);
       case WhereAmICommand():
         await _whereAmI();
+      case LostCommand():
+        await _lost();
       case RemainingCommand():
         await _remaining();
       case ListPlacesCommand():
@@ -962,13 +1003,100 @@ class HomeController extends GetxController with WidgetsBindingObserver {
     _pendingConfirm = null;
     await _stopListening();
     await _next();
+    unawaited(Haptics.play(_atLastStep ? HapticCue.stepLast : HapticCue.stepNext));
   }
 
   /// Adım ekranındaki "Önceki adım" düğmesi.
   Future<void> previousStep() async {
     _pendingConfirm = null;
     await _stopListening();
+    unawaited(Haptics.play(HapticCue.stepPrevious));
     await _previous();
+  }
+
+  /// Okunan talimat rotanın son talimatı mı (sonrası yalnızca kart/varış)?
+  bool get _atLastStep {
+    final i = _stepIndex;
+    return routeStatus.value == RouteStatus.found &&
+        _pendingStairs == null &&
+        i != null &&
+        _routeSteps.isNotEmpty &&
+        i >= _routeSteps.length - 1;
+  }
+
+  /// Ekrandan gelen kısa bir bilgiyi seslendirir (ör. hedef listesi).
+  Future<void> announce(String text) => _say(text);
+
+  /// Adım ekranındaki "Kayboldum" düğmesi (yolculukta mikrofon gerekmez).
+  Future<void> lost() async {
+    _pendingConfirm = null;
+    await _stopListening();
+    unawaited(Haptics.play(HapticCue.lost));
+    await _lost();
+  }
+
+  /// Son bilinen konum, bulunulan adım ve oradan en yakın kartlı noktalar;
+  /// ardından kart okutma ricası. Rota değişmez: kart okununca her zamanki
+  /// gibi "Doğru yoldasınız" ya da yeni rota gelir.
+  Future<void> _lost() async {
+    final node = currentNode.value;
+    if (node == null || !hasLocation) {
+      await _say(RouteMessages.lostUnknown);
+      return;
+    }
+    final parts = <String>[
+      RouteMessages.lostLast(
+        node.name,
+        estimated: locationStatus.value == LocationStatus.estimated,
+      ),
+    ];
+    final target = destination.value;
+    final step = _stepIndex;
+    if (target != null &&
+        routeStatus.value == RouteStatus.found &&
+        step != null &&
+        _stepGroupStart < _routeSteps.length) {
+      parts.add(
+        'Hedef: ${shortPlaceName(target.name)}. Bulunduğunuz adım: '
+        '${stepSentence(_stepGroupStart, _routeSteps[_stepGroupStart])}',
+      );
+    }
+    try {
+      final nearest = await _nearestCards(node);
+      if (nearest.isNotEmpty) parts.add(RouteMessages.lostNearest(nearest));
+    } catch (_) {
+      // Veritabanı okunamazsa yalnızca kart arama ricası söylenir.
+    }
+    parts.add(RouteMessages.lostSearch);
+    await _say(parts.join(' '));
+  }
+
+  /// [from] noktasından yürüyerek en yakın (aynı kattaki) en fazla [count]
+  /// kartlı nokta ve mesafesi.
+  Future<List<(String, String)>> _nearestCards(
+    NavigationNode from, {
+    int count = 2,
+  }) async {
+    final repo = _repository();
+    final nodes = await repo.findAll();
+    final planner = RoutePlanner(
+      nodeIds: [for (final n in nodes) n.id!],
+      connections: await repo.findAllConnections(),
+    );
+    final found = <(NavigationNode, double)>[];
+    for (final n in nodes) {
+      if (n.id == from.id || n.nfcId == null || n.floor != from.floor) {
+        continue;
+      }
+      final route = planner.findRoute(from.id!, n.id!);
+      if (route == null || route.isEmpty) continue;
+      found.add((n, route.totalDistanceMeters));
+    }
+    found.sort((a, b) => a.$2.compareTo(b.$2));
+    return [
+      for (final (n, m) in found.take(count))
+        (n.name, formatDistance(m, _stepLength)),
+    ];
   }
 
   /// Adım ekranını kapatır; yolculuk ve sesli komutlar sürer.
@@ -1979,6 +2107,8 @@ class HomeController extends GetxController with WidgetsBindingObserver {
     _tagWorker?.dispose();
     _speechWorker?.dispose();
     _noSpeechWorker?.dispose();
+    _awakeWorker?.dispose();
+    if (_awake) unawaited(ScreenAwake.set(false));
     super.onClose();
   }
 }

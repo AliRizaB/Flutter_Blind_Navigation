@@ -246,6 +246,7 @@ void main() {
       expect(find.bySemanticsLabel('Sonraki adım'), findsOneWidget);
       expect(find.bySemanticsLabel('Önceki adım'), findsOneWidget);
       expect(find.bySemanticsLabel('Adım ekranını kapat'), findsOneWidget);
+      expect(find.bySemanticsLabel('Kayboldum'), findsOneWidget);
       // Sonraki adım sağda, önceki solda.
       final next = tester.getCenter(find.text('Sonraki adım'));
       final previous = tester.getCenter(find.text('Önceki adım'));
@@ -289,7 +290,7 @@ void main() {
       await pumpHome(tester, HomeLayout.bigMic);
       expect(find.byType(Scrollable), findsNothing);
       expect(find.text('Hedefi söyle'), findsOneWidget);
-      expect(find.text('Yer listesi'), findsOneWidget);
+      expect(find.text('Listeden hedef seç'), findsOneWidget);
       expect(find.text('Tekrar et'), findsOneWidget);
       // NFC kimliği gibi ayrıntılar yok.
       expect(find.textContaining('Okunan etiket'), findsNothing);
@@ -300,7 +301,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Evet'), findsOneWidget);
       expect(find.text('Hayır'), findsOneWidget);
-      expect(find.text('Yer listesi'), findsNothing);
+      expect(find.text('Listeden hedef seç'), findsNothing);
 
       await tester.tap(find.text('Evet'));
       await tester.pumpAndSettle();
@@ -318,7 +319,7 @@ void main() {
       smallPhone(tester);
       await pumpHome(tester, HomeLayout.quadrants);
       expect(find.byType(Scrollable), findsNothing);
-      for (final label in ['Hedefi söyle', 'Tekrar et', 'Neredeyim', 'Yer listesi']) {
+      for (final label in ['Hedefi söyle', 'Tekrar et', 'Neredeyim', 'Listeden hedef seç']) {
         expect(find.text(label), findsOneWidget);
       }
 
@@ -337,7 +338,7 @@ void main() {
       await tester.pumpAndSettle();
       // Yolculuk sürerken dördüncü düğme adım ekranını açar.
       expect(find.text('Adım ekranı'), findsOneWidget);
-      expect(find.text('Yer listesi'), findsNothing);
+      expect(find.text('Listeden hedef seç'), findsNothing);
     });
   });
 }
