@@ -72,6 +72,9 @@ class SeedNode {
   /// Aynı asansörün/merdivenin katlardaki noktalarını bağlayan grup.
   final String? transition;
 
+  /// Yalnızca merdivende: çıkış/iniş talimatı.
+  final String? stairsGuidance;
+
   /// `true` ise kat, kapı numarası, varış notu ve yönlendirme alanları da
   /// dosyadan gelir ve veritabanına yazılır. Eski yöntemde yalnızca ad
   /// yönetilir.
@@ -88,6 +91,7 @@ class SeedNode {
     this.kind,
     this.facing,
     this.transition,
+    this.stairsGuidance,
     this.hasDetails = true,
   });
 }
@@ -374,6 +378,7 @@ const _nodeFields = {
   'kind',
   'facing',
   'transition',
+  'stairs_guidance',
 };
 const _connectionFields = {
   'from',
@@ -521,6 +526,17 @@ SeedNode? _parseNode(Object? raw, String where, List<String> errors) {
       'kullanılabilir.',
     );
   }
+  final stairsGuidance = raw.containsKey('stairs_guidance')
+      ? _requiredText(raw, 'stairs_guidance', label, errors)
+      : null;
+  if (raw.containsKey('stairs_guidance') && kind != NodeKind.stairs) {
+    errors.add(
+      '$label: "stairs_guidance" yalnızca "stairs" türünde kullanılabilir.',
+    );
+  }
+  if (kind == NodeKind.stairs && raw['nfc_uid'] != null) {
+    errors.add('$label: merdivenlere NFC kartı konmaz; "nfc_uid" olamaz.');
+  }
   if (errors.length != before) return null;
   return SeedNode(
     key: key!,
@@ -533,6 +549,7 @@ SeedNode? _parseNode(Object? raw, String where, List<String> errors) {
     kind: kind,
     facing: facing,
     transition: transition,
+    stairsGuidance: stairsGuidance,
   );
 }
 
@@ -775,6 +792,8 @@ String _tagLabel(SeedNode n) => n.nfcUid != null
     ? 'UID: ${n.nfcUid}'
     : n.kind == NodeKind.waypoint
     ? 'etiketsiz ara nokta'
+    : n.kind == NodeKind.stairs
+    ? 'kartsız merdiven'
     : 'etiket bağlı değil';
 
 /// [seed]'i veritabanına yazar; aynı veriyi tekrar yazmak kayıt çoğaltmaz.
@@ -931,6 +950,7 @@ Future<FieldSeedReport> applyFieldSeed(
         DBConstants.nodeKind: node.kind?.dbValue,
         DBConstants.nodeFacingHeading: node.facing,
         DBConstants.nodeTransitionGroup: node.transition,
+        DBConstants.nodeStairsGuidance: node.stairsGuidance,
       },
     };
     final existing = matched[node.key];
@@ -1057,8 +1077,13 @@ Future<FieldSeedReport> applyFieldSeed(
     );
   }
 
+  // Ara noktalar ve merdivenler kartsızdır (tasarım); bekleyen sayılmaz.
   final taggable = seed.nodes.where(
-    (n) => n.hasDetails && n.kind != null && n.kind != NodeKind.waypoint,
+    (n) =>
+        n.hasDetails &&
+        n.kind != null &&
+        n.kind != NodeKind.waypoint &&
+        n.kind != NodeKind.stairs,
   );
   return FieldSeedReport(
     lines: lines,

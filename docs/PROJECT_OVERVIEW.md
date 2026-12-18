@@ -39,16 +39,33 @@ of work, and what we suggest doing next.
    If the mic hears nothing, the phone says *"Sizi duyamadım. Hazır olunca
    mikrofona dokunup "tamam" deyin."* A one-instruction route is read
    without numbering.
+   **Short instructions are merged.** An instruction of 5 steps or fewer
+   (`shortStepMaxSteps`; about 3,3 m with the default 65 cm step, same
+   rounding as the spoken "yaklaşık N adım") is read together with the next
+   one, without waiting for "tamam". Short ones chain until a longer one.
+   Merging never passes the instruction that reaches a card, and the last
+   instruction ends the group. "Tekrar et" repeats the whole group;
+   "önceki" goes back to the previous group.
    The screen shows every step. With plan headings (A Blok pilot) the first
    step tells the user how to stand: *"Giriş kapısına sırtınızı verin. Sola
    dönün ve yaklaşık 7 metre ilerleyin."*
    - **Another floor:** if the destination is on another floor, the phone lists
-     the elevator and stairs options with walking distance and opens the mic:
-     say *"asansör"* or *"merdiven"*, or tap the button. At the elevator/stairs
-     card it says *"Asansörle yukarı çıkın ve 1. kata gelin…"*; the route
-     continues when a card on the new floor is scanned. Saying *"merdiven"* or
-     *"asansör"* later in the same trip switches to the other option from
-     wherever the user is.
+     the elevator and stairs options with walking distance, nearest first, and
+     opens the mic: say *"asansör"*, *"merdiven"* (nearest stairs) or *"sağ
+     merdiven"* / *"sol merdiven"*, or tap the button.
+     - **Elevator (has a card):** at the elevator card it says *"Asansörle
+       yukarı çıkın ve 1. kata gelin…"*; the route continues when a card on
+       the new floor is scanned.
+     - **Stairs (no card, by design):** the route leads to the stairs by
+       distance. The last step reads the stairs' own instruction from the data
+       (*"Önünüzde 10 basamak var. Çıktıktan sonra sağa dönüp 1 adım
+       ilerleyin…"*) and *"Merdiveni bitirip 1. kata gelince "tamam"
+       deyin."*; the mic opens. On *"tamam"* the user is taken to be at the
+       same stairs on the new floor (an **estimated** location, shown as
+       "Tahmini konum") and the route continues from there; the next card
+       read confirms the location.
+     Saying *"merdiven"* or *"asansör"* later in the same trip switches to the
+     other option from wherever the user is.
 6. **Scan cards along the way.**
    - On the route: *"Doğru yoldasınız"* + the next step.
    - Off the route: *"Rotadan çıktınız. Yeni rota hesaplandı"* + a new route
@@ -104,11 +121,13 @@ lib/
   modules/home/
     home_controller.dart        the whole user flow (state, speech, re-routing)
     home_page.dart              accessible UI
-  modules/test_page/            developer page for raw TTS/STT/NFC tests (debug only)
+  modules/test_page/            developer page (debug only): raw TTS/STT/NFC tests,
+                                card-free route trial, node map (graph_map_page.dart)
+  debug/graph_layout.dart       node positions for the map, from headings and distances
   debug/field_seed.dart         loads test places and paths in debug builds (JSON, see docs/field_seed.md)
 ```
 
-### Data model (SQLite, schema version 4)
+### Data model (SQLite, schema version 5)
 
 **`nodes`**: one row per place (tagged card or untagged waypoint)
 
@@ -123,6 +142,7 @@ lib/
 | `node_kind` | `room`, `entrance`, `elevator`, `stairs`, `waypoint` |
 | `facing_heading` | plan direction the user faces in the stance the kind describes ("kapıya sırtınızı verin") |
 | `transition_group` | same elevator/stairs on different floors |
+| `stairs_guidance` | stairs only: instruction read at the stairs (steps, landing turn); stairs never have a card |
 
 **`node_connections`**: one row per **one-way** path
 
@@ -141,6 +161,7 @@ Migrations (details in `docs/field_seed.md`): v1 → v2 → v3 come from the flo
 data branch (floor, door number, nullable UID, keys, kinds, headings). v4 adds
 `door_side`, `connection_note` and `settings`, and also upgrades a phone that
 ran the earlier voice branch's own v3 (its `node_note` moves to `arrival_note`).
+v5 adds `stairs_guidance`.
 
 ### Key behaviours and why
 
@@ -148,7 +169,15 @@ ran the earlier voice branch's own v3 (its `node_note` moves to `arrival_note`).
   words appear in the sentence (Turkish suffixes match by shared stem), so extra
   words are ignored. Words shared by several names ("oda") can't pick a place
   on their own. Numbers must match exactly ("Toplantı Odası 2" never picks room 1).
-  An article "bir" ("bir daha") is not the number 1.
+  An article "bir" ("bir daha") is not the number 1. Words with digits (room
+  codes like "P104") must match exactly, never by stem, so "P104" does not
+  also match "P101".
+- **Short names in route text.** Place names in the pilot carry titles and
+  people's names ("P104 Arş. Gör. Oğuzhan Arı odası, Arş. Gör. Burak Arslan
+  odası"). Route sentences use the short form "P104 (Oğuzhan Arı ve Burak
+  Arslan)"; confirmation, location and arrival keep the full name. A user can
+  say the code, a person's name or both; an ambiguous answer lists short
+  names and asks for the room code or the person's name.
 - **Final-result fallback.** On the test phone, Google often sends an empty or
   truncated final result (`""`, `" lütfen"`). The app then uses the last
   in-progress text, which is what the user saw on screen.

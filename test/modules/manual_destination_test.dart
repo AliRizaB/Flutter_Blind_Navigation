@@ -63,14 +63,27 @@ void main() {
 
       final places = await controller.selectablePlaces();
 
+      // Adlar çizimden: odalar sahipleriyle; sarı odalar ve sol merdivenler
+      // de seçilebilir (17 yer).
       expect(places.map((p) => p.name), [
-        'P104',
-        'P114',
+        'P101 Doç. Dr. Metin Dinçer odası',
+        'P104 Arş. Gör. Oğuzhan Arı odası, Arş. Gör. Burak Arslan odası',
+        'P110 Dr. Öğr. Üyesi S.M. Rasheed Jahangir odası',
+        'P111 Arş. Gör. Dr. Emre Erol odası, Dr. Öğr. Üyesi Emrullah Tan '
+            'odası',
+        'P114 Dr. Öğr. Üyesi Alpaslan Kibar odası, Doç. Dr. Faruk Dursun '
+            'odası',
+        'P118 Doç. Dr. Gökçen Turan odası, Dr. Öğr. Üyesi Ahmet Karakiraz '
+            'odası',
+        "P122 Dr. Öğr. Üyesi Mustafa Koç'un odası",
         'Sağ giriş',
+        'Sol giriş',
         'Zemin kat sağ asansör',
-        'Zemin kat sağ orta merdiven',
+        'Zemin kat sağ giriş merdiveni',
+        'Zemin kat sol giriş merdiveni',
         '1. kat sağ asansör',
-        '1. kat sağ orta merdiven sahanlığı',
+        'Kat 1 sağ giriş merdiveni',
+        'Kat 1 sol giriş merdiveni',
         'P204',
         'P214',
       ]);

@@ -68,10 +68,21 @@ int _run(List<String> args) {
 
   if (command == 'liste') {
     for (final l in locations) {
-      stdout.writeln('${l.describe}: ${bindings[l.key] ?? 'BEKLİYOR'}');
+      final uid = bindings[l.key];
+      final state = l.cardless
+          ? uid == null
+                ? 'KARTSIZ (merdiven)'
+                : 'KARTSIZ (merdiven) — eski UID $uid kayıtlı; kaldırın: '
+                      'dart run tool/pilot_uid.dart kaldir ${l.key}'
+          : uid ?? 'BEKLİYOR';
+      stdout.writeln('${l.describe}: $state');
     }
+    final cards = locations.where((l) => !l.cardless).toList();
+    final bound = cards.where((l) => bindings[l.key] != null).length;
     stdout.writeln(
-      '${bindings.length}/${locations.length} konumun etiketi bağlı.',
+      '$bound/${cards.length} kartlı konumun etiketi bağlı, '
+      '${cards.length - bound} kart bekliyor; '
+      '${locations.length - cards.length} merdiven kartsız.',
     );
     return 0;
   }
@@ -98,7 +109,8 @@ int _run(List<String> args) {
     ..writeAsStringSync(define);
   stdout.writeln(
     'Yazıldı: ${define_tool.defaultOutput} '
-    '(${updated.length}/${locations.length} etiket bağlı).\n'
+    '(${updated.length}/${locations.where((l) => !l.cardless).length} '
+    'etiket bağlı).\n'
     '${define_tool.describeDefineSize(merged, define)}\n'
     'Şimdi uygulamayı yeniden başlatın (hot reload yetmez):\n'
     '  flutter run --debug -d CIHAZ_ID '

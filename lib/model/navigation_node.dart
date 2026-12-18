@@ -61,6 +61,11 @@ class NavigationNode {
   /// Aynı asansörün/merdivenin farklı katlardaki noktaları aynı grubu taşır.
   final String? transitionGroup;
 
+  /// Yalnızca merdivende: bu noktadan merdiveni çıkma/inme talimatı
+  /// ("Önünüzde 10 basamak var..."). Olduğu gibi okunur; boşsa genel
+  /// "yukarı/aşağı merdiven" cümlesi kullanılır.
+  final String? stairsGuidance;
+
   NavigationNode({
     required this.id,
     required this.name,
@@ -73,9 +78,14 @@ class NavigationNode {
     this.kind,
     this.facingHeading,
     this.transitionGroup,
+    this.stairsGuidance,
   });
 
   bool get isWaypoint => kind == NodeKind.waypoint;
+
+  /// Merdivenlere NFC kartı konmaz: kartsızlık bu noktalarda eksik değil,
+  /// tasarımdır. Konum merdivende kart okutularak doğrulanamaz.
+  bool get isCardless => kind == NodeKind.stairs;
 
   factory NavigationNode.fromMap(Map<String, dynamic> map) {
     return NavigationNode(
@@ -90,6 +100,7 @@ class NavigationNode {
       kind: NodeKind.fromDb(map[DBConstants.nodeKind] as String?),
       facingHeading: map[DBConstants.nodeFacingHeading] as int?,
       transitionGroup: map[DBConstants.nodeTransitionGroup] as String?,
+      stairsGuidance: map[DBConstants.nodeStairsGuidance] as String?,
     );
   }
 
@@ -106,6 +117,7 @@ class NavigationNode {
       DBConstants.nodeKind: kind?.dbValue,
       DBConstants.nodeFacingHeading: facingHeading,
       DBConstants.nodeTransitionGroup: transitionGroup,
+      DBConstants.nodeStairsGuidance: stairsGuidance,
     };
   }
 }

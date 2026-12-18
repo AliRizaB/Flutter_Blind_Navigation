@@ -224,7 +224,9 @@ bool _wordMatches(String spoken, String nameWord) {
   if (spoken == nameWord) return true;
   // "P104" yalnızca "104" söylenince de eşleşir.
   if (_roomCodeNumber(nameWord) == spoken) return true;
-  if (_digitsOnly.hasMatch(spoken) || _digitsOnly.hasMatch(nameWord)) {
+  // Rakam içeren sözcükler (sayılar, oda kodları) birebir eşleşmeli:
+  // "p104" ile "p101" ortak kök sayılmaz.
+  if (_hasDigit.hasMatch(spoken) || _hasDigit.hasMatch(nameWord)) {
     return false;
   }
   final shorter = spoken.length < nameWord.length ? spoken : nameWord;
@@ -236,6 +238,66 @@ bool _wordMatches(String spoken, String nameWord) {
   // Ortak kök + en fazla iki harflik farklı ek: "odaya" ↔ "odası".
   return prefix >= 3 && prefix >= shorter.length - 2;
 }
+
+final _hasDigit = RegExp(r'\d');
+
+/// Okunurken atlanan unvan sözcükleri.
+const _titleWords = {
+  'prof.',
+  'doç.',
+  'dr.',
+  'öğr.',
+  'üyesi',
+  'arş.',
+  'gör.',
+  'görevlisi',
+};
+
+/// Kişi adından sonra gelen iyelik eki ("Koç'un odası" → "Koç").
+final _possessive = RegExp(r"['’](n?[ıiuü]n|n[ıiuü]n)$");
+
+/// Uzun oda adının seçenek olarak okunan kısa hâli: oda kodu ve kişilerin
+/// adı, unvansız. "P104 Arş. Gör. Oğuzhan Arı odası, Arş. Gör. Burak
+/// Arslan odası" → "P104 (Oğuzhan Arı ve Burak Arslan)". Oda kodu veya
+/// kişi adı yoksa ad olduğu gibi kalır. Veri değişmez; belirsizlik
+/// seçeneklerinde ve rota adımlarında okunur (tam ad listede ve onay
+/// sorusunda kalır).
+String shortPlaceName(String name) {
+  final trimmed = name.trim();
+  final space = trimmed.indexOf(' ');
+  if (space < 0) return spokenPlaceName(trimmed);
+  final code = trimmed.substring(0, space);
+  if (!_roomCode.hasMatch(normalizePlaceName(code)) ||
+      _roomCodeNumber(normalizePlaceName(code)) == null) {
+    return spokenPlaceName(trimmed);
+  }
+  final people = <String>[];
+  for (final part in trimmed.substring(space + 1).split(',')) {
+    final all = part.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+    final words = [
+      for (final w in all)
+        if (!_titleWords.contains(normalizePlaceNameKeepDots(w))) w,
+    ];
+    // Kişi adı ancak unvanla ya da "... odası" ile yazılmışsa tanınır;
+    // "P211 kapısı", "P101 köşesi" gibi adlar değişmez.
+    var isPerson = words.length != all.length;
+    while (words.isNotEmpty &&
+        {'odası', 'odasi'}.contains(normalizePlaceName(words.last))) {
+      words.removeLast();
+      isPerson = true;
+    }
+    if (!isPerson) return spokenPlaceName(trimmed);
+    if (words.isEmpty) continue;
+    words[words.length - 1] = words.last.replaceFirst(_possessive, '');
+    people.add(words.join(' '));
+  }
+  if (people.isEmpty) return code;
+  return '$code (${people.join(' ve ')})';
+}
+
+/// Unvan karşılaştırması için küçük harf (Türkçe), nokta korunur.
+String normalizePlaceNameKeepDots(String word) =>
+    word.replaceAll('I', 'ı').replaceAll('İ', 'i').toLowerCase();
 
 /// Söylenen hedefin kayıtlı düğümlerle eşleşme sonucu.
 sealed class DestinationMatch {
@@ -327,9 +389,18 @@ DestinationMatch matchDestination(
   /// Adın her sözcüğü birebir söylendi mi ("P114'e" → "p114"; oda kodu
   /// yalnızca sayısıyla da olur: "104" → "P104")? Öyleyse yanlış duyma
   /// ihtimali düşüktür; onay sorulmaz.
-  bool saidInFull(List<String> nameWords) => nameWords.every(
-    (n) => words.any((w) => w == n || _roomCodeNumber(n) == w),
-  );
+  bool saidInFull(List<String> nameWords) =>
+      nameWords.every(
+        (n) => words.any((w) => w == n || _roomCodeNumber(n) == w),
+      ) ||
+      // Oda kodu tek başına da tam sayılır ("P122" → "P122 Dr. ... odası");
+      // kod birebir eşleşmeli olduğu için yanlış duyma riski düşüktür.
+      (nameWords.isNotEmpty &&
+          _roomCodeNumber(nameWords.first) != null &&
+          words.any(
+            (w) =>
+                w == nameWords.first || _roomCodeNumber(nameWords.first) == w,
+          ));
 
   final scored = <(NavigationNode, int, bool)>[];
   for (final MapEntry(key: node, value: nameWords) in names.entries) {

@@ -16,6 +16,7 @@ abstract class DBConstants {
   static const String nodeKind = 'node_kind';
   static const String nodeFacingHeading = 'facing_heading';
   static const String nodeTransitionGroup = 'transition_group';
+  static const String nodeStairsGuidance = 'stairs_guidance';
 
   // NodeConnections table
   static const String connectionTable = 'node_connections';
@@ -54,7 +55,9 @@ class DatabaseService extends GetxService {
   ///   `settings` tablosu (konuşma hızı, adım uzunluğu). Sesli navigasyon
   ///   dalının farklı sürüm 3'ü (`node_note`, zorunlu `node_nfc_id`) de
   ///   buradan güncel şemaya taşınır; `node_note` → `arrival_note`.
-  static const int schemaVersion = 4;
+  /// - 5: `nodes` tablosuna `stairs_guidance` (merdiven noktasında okunan
+  ///   çıkış/iniş talimatı) eklendi.
+  static const int schemaVersion = 5;
 
   static Database? _db;
 
@@ -120,6 +123,7 @@ class DatabaseService extends GetxService {
           ${DBConstants.nodeFacingHeading} BETWEEN 0 AND 359
         ),
         ${DBConstants.nodeTransitionGroup} TEXT,
+        ${DBConstants.nodeStairsGuidance} TEXT,
         CHECK (${DBConstants.nodeKind} IS NOT 'waypoint'
           OR ${DBConstants.nodeNfcId} IS NULL)
       )''';
@@ -183,6 +187,7 @@ class DatabaseService extends GetxService {
     if (oldVersion < 2) await _addMissingNodeColumns(db);
     if (oldVersion < 3) await _upgradeToV3(db);
     if (oldVersion < 4) await _upgradeToV4(db);
+    if (oldVersion < 5) await _upgradeToV5(db);
   }
 
   static Future<Set<String>> _columns(DatabaseExecutor db, String table) async {
@@ -290,5 +295,17 @@ class DatabaseService extends GetxService {
       );
     }
     await db.execute(_settingsTableSql);
+  }
+
+  /// Sürüm 5: merdiven talimatı sütunu. Sürüm 3 yeniden kurulumu güncel
+  /// tanımı kullandığı için sütun orada zaten oluşur; yalnızca eksikse
+  /// eklenir. Eski satırlarda `NULL` kalır (genel merdiven cümlesi okunur).
+  static Future<void> _upgradeToV5(DatabaseExecutor db) async {
+    final existing = await _columns(db, DBConstants.nodeTable);
+    if (existing.contains(DBConstants.nodeStairsGuidance)) return;
+    await db.execute(
+      'ALTER TABLE ${DBConstants.nodeTable} '
+      'ADD COLUMN ${DBConstants.nodeStairsGuidance} TEXT',
+    );
   }
 }

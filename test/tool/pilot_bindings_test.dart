@@ -17,20 +17,74 @@ Matcher _bindingError(String text) =>
 void main() {
   final locations = taggableLocations(pilotSeedSource());
 
-  test('pilot dosyasında 9 etiketli konum var, UID yok', () {
+  // Sarı odalar (Z_P101 ...) artık oda, sol merdiven eklendi: 10 → 17.
+  // Dört merdiven kartsızdır (tasarım).
+  test('pilot dosyasında 17 konum var (4 kartsız merdiven), UID yok', () {
     expect(locations.map((l) => l.key), [
       'Z_SAG_GIRIS',
+      'Z_SOL_GIRIS',
       'P104',
       'P114',
       'Z_SAG_ASANSOR',
       'Z_SAG_ORTA_MERDIVEN',
+      'Z_SOL_GIRIS_MERDIVEN',
+      'Z_P101',
+      'Z_P110',
+      'Z_P111',
+      'Z_P118',
+      'Z_P122',
       'P204',
       'P214',
       'K1_SAG_ASANSOR',
       'K1_SAG_ORTA_MERDIVEN',
+      'K1_SOL_GIRIS_MERDIVEN',
     ]);
+    expect(
+      [
+        for (final l in locations)
+          if (l.cardless) l.key,
+      ],
+      [
+        'Z_SAG_ORTA_MERDIVEN',
+        'Z_SOL_GIRIS_MERDIVEN',
+        'K1_SAG_ORTA_MERDIVEN',
+        'K1_SOL_GIRIS_MERDIVEN',
+      ],
+    );
     expect(pilotSeedSource(), isNot(contains('nfc_uid')));
-    expect(locations[1].describe, 'P104 — P104 (MA-Z-4), zemin kat');
+    expect(locations[1].describe, 'Z_SOL_GIRIS — Sol giriş, zemin kat');
+    expect(
+      locations[2].describe,
+      'P104 — P104 Arş. Gör. Oğuzhan Arı odası, Arş. Gör. Burak Arslan '
+      'odası (MA-Z-4), zemin kat',
+    );
+  });
+
+  test('merdivene UID bağlanamaz; eski kayıt kaldırılabilir, kalırsa '
+      'birleştirme durur', () {
+    expect(
+      () => bind({}, locations, 'Z_SAG_ORTA_MERDIVEN', _uid1),
+      _bindingError(
+        '"Z_SAG_ORTA_MERDIVEN" bir merdiven. Merdivenlere NFC kartı konmaz; '
+        'UID bağlanamaz. Kullanıcı merdivene mesafeyle yönlendirilir ve '
+        'merdiven talimatı okunur.',
+      ),
+    );
+    // Önceki sürümden kalan kayıt okunur (kaldırılabilsin diye) ...
+    final old = parseBindings(
+      '{"P104": "$_uid1", "K1_SAG_ORTA_MERDIVEN": "$_uid2"}',
+      locations,
+    );
+    expect(unbind(old, locations, 'K1_SAG_ORTA_MERDIVEN'), {'P104': _uid1});
+    // ... ama seed'e yazılmaz.
+    expect(
+      () => mergeBindings(pilotSeedSource(), old),
+      _bindingError(
+        '"K1_SAG_ORTA_MERDIVEN" bir merdiven ama bağlama dosyasında UID kaydı '
+        'var. Merdivenlere kart konmaz; kaldırın: '
+        'dart run tool/pilot_uid.dart kaldir K1_SAG_ORTA_MERDIVEN',
+      ),
+    );
   });
 
   test('UID günlükteki biçime getirilir; hatalı biçim reddedilir', () {

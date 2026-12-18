@@ -13,14 +13,24 @@ class BindingException implements Exception {
   String toString() => message;
 }
 
-/// Seed dosyasında etiket konulacak (etiketsiz ara nokta olmayan) bir konum.
+/// Seed dosyasında etiketsiz ara nokta olmayan bir konum. Merdivenler
+/// ([cardless]) listede görünür ama kart almaz.
 class PilotLocation {
   final String key;
   final String name;
   final String? planCode;
   final int floor;
 
-  const PilotLocation(this.key, this.name, this.planCode, this.floor);
+  /// Merdiven: NFC kartı konmaz (tasarım). Bekleyen sayılmaz, UID bağlanmaz.
+  final bool cardless;
+
+  const PilotLocation(
+    this.key,
+    this.name,
+    this.planCode,
+    this.floor, {
+    this.cardless = false,
+  });
 
   String get describe =>
       '$key — $name${planCode == null ? '' : ' ($planCode)'}, '
@@ -43,7 +53,8 @@ String normalizeUid(String raw) {
   return uid;
 }
 
-/// Seed dosyasındaki etiket konulacak konumlar, dosyadaki sırayla.
+/// Seed dosyasındaki ara nokta olmayan konumlar (kartsız merdivenler
+/// dahil), dosyadaki sırayla.
 List<PilotLocation> taggableLocations(String seedSource) {
   final seed = jsonDecode(seedSource) as Map<String, dynamic>;
   return [
@@ -54,9 +65,16 @@ List<PilotLocation> taggableLocations(String seedSource) {
           raw['name'] as String,
           raw['plan_code'] as String?,
           raw['floor'] as int,
+          cardless: raw['kind'] == 'stairs',
         ),
   ];
 }
+
+/// Merdivene UID bağlanmaya çalışılınca verilen hata.
+BindingException _cardlessError(String key) => BindingException(
+  '"$key" bir merdiven. Merdivenlere NFC kartı konmaz; UID bağlanamaz. '
+  'Kullanıcı merdivene mesafeyle yönlendirilir ve merdiven talimatı okunur.',
+);
 
 PilotLocation _location(List<PilotLocation> locations, String key) {
   final found = locations.where((l) => l.key == key).firstOrNull;
@@ -121,6 +139,7 @@ Map<String, String> bind(
   bool replace = false,
 }) {
   final location = _location(locations, key);
+  if (location.cardless) throw _cardlessError(key);
   final uid = normalizeUid(rawUid);
   for (final MapEntry(key: other, value: otherUid) in bindings.entries) {
     if (otherUid == uid && other != key) {
@@ -175,6 +194,13 @@ String mergeBindings(String seedSource, Map<String, String> bindings) {
   for (final node in nodes) {
     final uid = bindings[node['key']];
     if (uid == null) continue;
+    if (node['kind'] == 'stairs') {
+      throw BindingException(
+        '"${node['key']}" bir merdiven ama bağlama dosyasında UID kaydı var. '
+        'Merdivenlere kart konmaz; kaldırın: '
+        'dart run tool/pilot_uid.dart kaldir ${node['key']}',
+      );
+    }
     if (node['nfc_uid'] != null) {
       throw BindingException(
         '"${node['key']}" için seed dosyasında da nfc_uid var. UID\'yi '

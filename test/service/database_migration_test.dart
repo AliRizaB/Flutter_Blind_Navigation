@@ -42,17 +42,20 @@ void main() {
     DBConstants.nodeTransitionGroup,
   };
 
+  /// Güncel `nodes` sütunları: sürüm 5 merdiven talimatını ekledi.
+  const currentColumns = {...v3Columns, DBConstants.nodeStairsGuidance};
+
   Future<Set<String>> connectionColumns(Database db) async => {
     for (final row in await db.rawQuery('PRAGMA table_info(node_connections)'))
       row['name'] as String,
   };
 
-  test('yeni kurulum sürüm 4 şemasıyla oluşur', () async {
+  test('yeni kurulum sürüm 5 şemasıyla oluşur', () async {
     final db = await openAppDatabase(tempDatabasePath());
 
-    expect(DatabaseService.schemaVersion, 4);
+    expect(DatabaseService.schemaVersion, 5);
     expect(await db.getVersion(), DatabaseService.schemaVersion);
-    expect(await nodeColumns(db), v3Columns);
+    expect(await nodeColumns(db), currentColumns);
     expect(
       await connectionColumns(db),
       containsAll([
@@ -76,7 +79,7 @@ void main() {
     final db = await openAppDatabase(path);
 
     expect(await db.getVersion(), DatabaseService.schemaVersion);
-    expect(await nodeColumns(db), v3Columns);
+    expect(await nodeColumns(db), currentColumns);
     final repo = NodeRepository(db);
     final nodes = await repo.findAll();
     expect(nodes.map((n) => (n.id, n.name, n.nfcId)), [
@@ -106,7 +109,7 @@ void main() {
     final node = (await NodeRepository(db).findByNfcId('ESKI-UID-1'))!;
     expect(node.arrivalNote, 'Sentetik not');
     expect(node.floor, isNull);
-    expect(await nodeColumns(db), hasLength(v3Columns.length));
+    expect(await nodeColumns(db), hasLength(currentColumns.length));
   });
 
   test('taşınan veritabanında yeni sütunlar yazılabilir, yabancı anahtar '
@@ -194,7 +197,7 @@ void main() {
       final db = await openAppDatabase(path);
 
       expect(await db.getVersion(), DatabaseService.schemaVersion);
-      expect(await nodeColumns(db), v3Columns);
+      expect(await nodeColumns(db), currentColumns);
       final repo = NodeRepository(db);
       final nodes = await repo.findAll();
       expect(
@@ -337,8 +340,9 @@ void main() {
       await old.close();
 
       final db = await openAppDatabase(path);
-      expect(await db.getVersion(), 4);
-      expect(await nodeColumns(db), v3Columns);
+      // Sürüm 4'e taşınan veritabanı aynı açılışta sürüm 5'e de geçer.
+      expect(await db.getVersion(), DatabaseService.schemaVersion);
+      expect(await nodeColumns(db), currentColumns);
       final repo = NodeRepository(db);
       final nodes = await repo.findAll();
       expect(nodes.map((n) => (n.key, n.nfcId, n.kind, n.facingHeading)), [
@@ -404,8 +408,9 @@ void main() {
       await old.close();
 
       final db = await openAppDatabase(path);
-      expect(await db.getVersion(), 4);
-      expect(await nodeColumns(db), v3Columns);
+      // Sürüm 4'e taşınan veritabanı aynı açılışta sürüm 5'e de geçer.
+      expect(await db.getVersion(), DatabaseService.schemaVersion);
+      expect(await nodeColumns(db), currentColumns);
       final repo = NodeRepository(db);
       final nodes = await repo.findAll();
       expect(nodes.map((n) => (n.id, n.name, n.nfcId, n.arrivalNote)), [
@@ -426,6 +431,42 @@ void main() {
         DBConstants.nodeName: 'Etiketsiz',
         DBConstants.nodeKind: 'waypoint',
       });
+    });
+  });
+
+  group('sürüm 4 → 5', () {
+    test('merdiven talimatı sütunu eklenir; veri ve UID korunur', () async {
+      final path = tempDatabasePath();
+      // Sürüm 4: güncel şemadan merdiven talimatı sütunu çıkarılmış hâli.
+      final old = await openAppDatabase(path);
+      await old.insert(DBConstants.nodeTable, {
+        DBConstants.nodeName: 'Zemin kat sağ orta merdiven',
+        DBConstants.nodeNfcId: 'UID-M',
+        DBConstants.nodeKey: 'Z_SAG_ORTA_MERDIVEN',
+        DBConstants.nodeKind: 'stairs',
+        DBConstants.nodeFloor: 0,
+        DBConstants.nodeTransitionGroup: 'SAG_ORTA_MERDIVEN',
+      });
+      await old.execute(
+        'ALTER TABLE ${DBConstants.nodeTable} '
+        'DROP COLUMN ${DBConstants.nodeStairsGuidance}',
+      );
+      await old.setVersion(4);
+      await old.close();
+
+      final db = await openAppDatabase(path);
+      expect(await db.getVersion(), 5);
+      expect(await nodeColumns(db), currentColumns);
+      final node = (await NodeRepository(db).findAll()).single;
+      expect(
+        (node.key, node.nfcId, node.transitionGroup, node.stairsGuidance),
+        ('Z_SAG_ORTA_MERDIVEN', 'UID-M', 'SAG_ORTA_MERDIVEN', null),
+      );
+      await db.update(DBConstants.nodeTable, {
+        DBConstants.nodeStairsGuidance: 'Önünüzde 10 basamak var.',
+      });
+      final updated = (await NodeRepository(db).findAll()).single;
+      expect(updated.stairsGuidance, 'Önünüzde 10 basamak var.');
     });
   });
 }

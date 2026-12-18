@@ -1,5 +1,6 @@
 import 'package:flutter_blind_navigation/model/navigation_node.dart';
 import 'package:flutter_blind_navigation/model/node_connections.dart';
+import 'package:flutter_blind_navigation/routing/destination_matcher.dart';
 import 'package:flutter_blind_navigation/routing/route_instructions.dart';
 import 'package:flutter_blind_navigation/routing/route_planner.dart';
 
@@ -37,10 +38,11 @@ bool canGuide(RouteResult route, NavigationNode start) =>
     start.kind?.facingPhrase != null &&
     route.connections.every((c) => c.heading != null);
 
-/// Rotayı adımlara böler. Aynı yönde devam eden bağlantılar, aradaki nokta
-/// etiketsiz bir ara noktaysa ([NodeKind.waypoint]) tek adımda birleşir;
-/// etiketli bir noktadan geçiş ayrı adım olarak kalır (orada etiket okutulup
-/// konum doğrulanabilir).
+/// Rotayı adımlara böler. Aynı yönde devam eden bağlantılar, aradaki
+/// noktada okutulabilecek bir kart yoksa tek adımda birleşir: etiketsiz ara
+/// nokta, kartsız merdiven ya da kartı henüz bağlanmamış oda. Kartı bağlı
+/// bir noktadan geçiş ayrı adım olarak kalır (orada kart okutulup konum
+/// doğrulanabilir).
 ///
 /// Telefon kullanıcının yönünü bilmez: ilk dönüş, başlangıç etiketindeki
 /// tarif edilen duruşa ([NodeKind.facingPhrase]) göre hesaplanır.
@@ -56,7 +58,7 @@ List<GuidedLeg> buildLegs({
     final heading = c.heading!;
     final target = nodesById[c.destinationNodeId]!;
     final last = legs.lastOrNull;
-    if (last != null && last.heading == heading && last.target.isWaypoint) {
+    if (last != null && last.heading == heading && last.target.nfcId == null) {
       legs[legs.length - 1] = GuidedLeg(
         turn: last.turn,
         heading: heading,
@@ -110,8 +112,10 @@ List<String> buildGuidedInstructions({
     final isLast = i == legs.length - 1;
     lines.add(
       isLast
-          ? '${i + 1}. $step Varış noktası: ${leg.target.name}. $arrivalHint'
-          : '${i + 1}. $step Sonraki nokta: ${leg.target.name}.',
+          ? '${i + 1}. $step Varış noktası: ${shortPlaceName(leg.target.name)}. '
+                '$arrivalHint'
+          : '${i + 1}. $step Sonraki nokta: '
+                '${shortPlaceName(leg.target.name)}.',
     );
   }
   return lines;
@@ -119,6 +123,13 @@ List<String> buildGuidedInstructions({
 
 /// Hedefe varışın nasıl doğrulanacağını söyleyen cümle.
 String arrivalHintFor(NavigationNode target) {
+  if (target.isCardless) {
+    // Merdivende kart yok: varış kartla doğrulanmaz, talimat okunur.
+    final guidance = target.stairsGuidance?.trim();
+    return guidance == null || guidance.isEmpty
+        ? 'Burada kart yok; merdivenin başına geldiniz.'
+        : guidance;
+  }
   if (target.nfcId == null) {
     return 'Bu noktanın etiketi henüz eşleştirilmedi; varış doğrulanamaz.';
   }

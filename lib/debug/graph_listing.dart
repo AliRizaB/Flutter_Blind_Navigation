@@ -4,17 +4,40 @@ import 'package:flutter_blind_navigation/model/node_connections.dart';
 /// Geliştirici ekranı için veritabanındaki noktaların ve bağlantıların
 /// okunabilir dökümü. Saf Dart; kullanıcıya okunmaz.
 
-/// Özet: nokta sayısı (kartlı / kartı bağlanmamış / ara nokta) ve bağlantı
-/// sayısı.
+/// Noktanın kart durumu; geliştirici haritasında renkle gösterilir.
+enum CardState {
+  /// Kartı bağlı (yeşil).
+  ready('Kart hazır'),
+
+  /// Kart konacak ama UID henüz bağlanmadı (sarı).
+  needsCard('Kart bekliyor'),
+
+  /// Kart konmayacak: ara nokta veya merdiven (kırmızı).
+  noCard('Kart yok (tasarım)');
+
+  final String label;
+
+  const CardState(this.label);
+}
+
+CardState cardStateOf(NavigationNode n) {
+  if (n.nfcId != null) return CardState.ready;
+  if (n.kind == NodeKind.waypoint || n.isCardless) return CardState.noCard;
+  return CardState.needsCard;
+}
+
+/// Özet: nokta sayısı (kartlı / kart bekleyen / ara nokta / kartsız
+/// merdiven) ve bağlantı sayısı.
 String describeGraphSummary(
   List<NavigationNode> nodes,
   List<NodeConnections> connections,
 ) {
   final waypoints = nodes.where((n) => n.kind == NodeKind.waypoint).length;
+  final stairs = nodes.where((n) => n.isCardless && n.nfcId == null).length;
   final tagged = nodes.where((n) => n.nfcId != null).length;
-  final unbound = nodes.length - waypoints - tagged;
-  return 'Noktalar: ${nodes.length} ($tagged kartlı, $unbound kartı '
-      'bağlanmamış, $waypoints ara nokta). '
+  final unbound = nodes.length - waypoints - stairs - tagged;
+  return 'Noktalar: ${nodes.length} ($tagged kartlı, $unbound kart '
+      'bekliyor, $stairs kartsız merdiven, $waypoints ara nokta). '
       'Bağlantılar: ${connections.length}.';
 }
 
@@ -29,13 +52,18 @@ String describeNode(NavigationNode n) {
     if (n.key != null) 'key ${n.key}',
     if (isWaypoint)
       'ara nokta (kartsız)'
+    else if (n.nfcId != null)
+      'UID ${n.nfcId}'
+    else if (n.isCardless)
+      'kartsız merdiven'
     else
-      n.nfcId == null ? 'KART BAĞLANMAMIŞ' : 'UID ${n.nfcId}',
+      'KART BAĞLANMAMIŞ',
     if (n.doorNumber != null) 'kapı ${n.doorNumber}',
     if (n.facingHeading != null) 'bakış ${n.facingHeading}°',
     if (n.transitionGroup != null) 'geçiş ${n.transitionGroup}',
     if (n.planCode != null) 'plan ${n.planCode}',
     if (n.arrivalNote != null) 'not: ${n.arrivalNote}',
+    if (n.stairsGuidance != null) 'talimat: ${n.stairsGuidance}',
   ].join(' · ');
 }
 

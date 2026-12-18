@@ -443,7 +443,7 @@ class _TransitionButton extends GetView<HomeController> {
     final distance = option.route.isEmpty
         ? 'bulunduğunuz yer'
         : 'yaklaşık ${formatMeters(option.route.totalDistanceMeters)} metre';
-    final label = '${option.label} ile git';
+    final label = '${option.choiceLabel(controller.transitionOptions)} ile git';
     return Semantics(
       button: true,
       label: label,
@@ -526,6 +526,13 @@ class _NfcCard extends GetView<HomeController> {
               Icons.check_circle_outline,
               AppColors.success,
               'Konum doğrulandı: ${spokenPlaceName(node?.name ?? '')}',
+            ),
+            LocationStatus.estimated => _Status(
+              Icons.stairs_outlined,
+              AppColors.warning,
+              'Tahmini konum (merdivenle): '
+              '${spokenPlaceName(node?.name ?? '')}. '
+              'İlk kart okununca doğrulanır.',
             ),
             LocationStatus.unknownTag => const _Status(
               Icons.error_outline,

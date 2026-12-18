@@ -73,6 +73,39 @@ void main() {
     expect(find.textContaining('Talimat: 2 / 2'), findsOneWidget);
   });
 
+  testWidgets('kısa talimat sınırı yalnızca bu oturum için değişir; '
+      'varsayılan sabit 5', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.reset);
+    final home = Get.find<HomeController>();
+
+    await tester.pumpWidget(const MaterialApp(home: BasicTestPage()));
+    expect(find.text('Kısa talimat sınırı: 5 adım'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Kısa talimat sınırını artır'));
+    await tester.pumpAndSettle();
+    expect(home.shortStepLimit, 6);
+    expect(find.text('Kısa talimat sınırı: 6 adım'), findsOneWidget);
+    expect(
+      find.textContaining('Kısa talimat sınırı: 6 adım (3.9 m)'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Varsayılan'));
+    await tester.pumpAndSettle();
+    expect(home.shortStepLimit, shortStepMaxSteps);
+
+    for (var i = 0; i < shortStepMaxSteps; i++) {
+      await tester.tap(find.byTooltip('Kısa talimat sınırını azalt'));
+      await tester.pumpAndSettle();
+    }
+    expect(home.shortStepLimit, 0);
+    expect(find.text('Kısa talimat birleştirme: kapalı'), findsOneWidget);
+    // 0'da birleştirme yapılmaz.
+    expect(isShortStep(1, 0.65, 0), isFalse);
+  });
+
   testWidgets('noktalar kata göre, bağlantılar adlarıyla listelenir', (
     tester,
   ) async {

@@ -35,9 +35,19 @@ void main() {
     floor: 1,
     kind: NodeKind.room,
   );
+  final stairs = NavigationNode(
+    id: 5,
+    name: 'Zemin kat sağ giriş merdiveni',
+    floor: 0,
+    kind: NodeKind.stairs,
+    transitionGroup: 'SAG_ORTA_MERDIVEN',
+    stairsGuidance: 'Önünüzde 10 basamak var.',
+  );
   final nodes = [upstairs, room, unbound, waypoint];
 
-  test('özet: kartlı, kartı bağlanmamış ve ara nokta sayıları', () {
+  // Merdivenler kartsız (tasarım): "kart bekliyor" sayılmaz, ayrı yazılır.
+  test('özet: kartlı, kart bekleyen, kartsız merdiven ve ara nokta '
+      'sayıları', () {
     expect(
       describeGraphSummary(nodes, [
         NodeConnections(
@@ -47,9 +57,23 @@ void main() {
           direction: TurnDirection.forward,
         ),
       ]),
-      'Noktalar: 4 (2 kartlı, 1 kartı bağlanmamış, 1 ara nokta). '
-      'Bağlantılar: 1.',
+      'Noktalar: 4 (2 kartlı, 1 kart bekliyor, 0 kartsız merdiven, 1 ara '
+      'nokta). Bağlantılar: 1.',
     );
+    expect(
+      describeGraphSummary([...nodes, stairs], const []),
+      'Noktalar: 5 (2 kartlı, 1 kart bekliyor, 1 kartsız merdiven, 1 ara '
+      'nokta). Bağlantılar: 0.',
+    );
+  });
+
+  test('kart durumu: yeşil hazır, sarı bekliyor, kırmızı kart yok', () {
+    expect(cardStateOf(room), CardState.ready);
+    expect(cardStateOf(unbound), CardState.needsCard);
+    expect(cardStateOf(waypoint), CardState.noCard);
+    expect(cardStateOf(stairs), CardState.noCard);
+    expect(describeNode(stairs), contains('kartsız merdiven'));
+    expect(describeNode(stairs), contains('talimat: Önünüzde 10 basamak var.'));
   });
 
   test('nokta satırları', () {

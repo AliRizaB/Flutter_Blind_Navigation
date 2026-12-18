@@ -174,6 +174,93 @@ void main() {
         );
       },
     );
+
+    group('merdiven talimatı (stairs_guidance) ve kartsız merdiven', () {
+      void addStairs(Map<String, dynamic> s, Map<String, Object> extra) {
+        (s['nodes'] as List).add(<String, Object>{
+          'key': 'MERDIVEN',
+          'name': 'Sentetik Merdiven',
+          'kind': 'stairs',
+          'floor': 0,
+          'facing': 90,
+          'transition': 'S_MERDIVEN',
+          ...extra,
+        });
+        (s['connections'] as List).add(<String, Object>{
+          'from': 'ARA',
+          'to': 'MERDIVEN',
+          'distance_meters': 2,
+          'heading': 270,
+          'two_way': true,
+        });
+      }
+
+      test('merdivende okunur; baştaki/sondaki boşluk atılır', () {
+        final seed = FieldSeed.fromJson(
+          _with(
+            (s) => addStairs(s, {
+              'stairs_guidance': '  Önünüzde 10 basamak var.  ',
+            }),
+          ),
+        );
+        final stairs = seed.nodes.singleWhere((n) => n.key == 'MERDIVEN');
+        expect(stairs.stairsGuidance, 'Önünüzde 10 basamak var.');
+        expect(stairs.nfcUid, isNull);
+        // Talimatsız merdiven de geçerlidir (genel cümle okunur).
+        final plain = FieldSeed.fromJson(_with((s) => addStairs(s, {})));
+        expect(
+          plain.nodes.singleWhere((n) => n.key == 'MERDIVEN').stairsGuidance,
+          isNull,
+        );
+      });
+
+      test('boş talimat reddedilir', () {
+        expect(
+          _errorsOf(_with((s) => addStairs(s, {'stairs_guidance': '   '}))),
+          [
+            'nodes[3] ("MERDIVEN"): "stairs_guidance" boş olamaz (metin olmalı).',
+          ],
+        );
+      });
+
+      test('merdiven dışındaki noktada talimat reddedilir', () {
+        expect(
+          _errorsOf(
+            _with((s) => _node(s, 2)['stairs_guidance'] = 'Basamak yok.'),
+          ),
+          [
+            'nodes[2] ("ASANSOR"): "stairs_guidance" yalnızca "stairs" '
+                'türünde kullanılabilir.',
+          ],
+        );
+      });
+
+      test('merdivene UID verilemez', () {
+        expect(_errorsOf(_with((s) => addStairs(s, {'nfc_uid': 'X-9'}))), [
+          'nodes[3] ("MERDIVEN"): merdivenlere NFC kartı konmaz; "nfc_uid" '
+              'olamaz.',
+        ]);
+      });
+
+      test('yüklenince veritabanına yazılır; merdiven kart beklemez', () async {
+        final db = await openAppDatabase(tempDatabasePath());
+        final report = await loadFieldSeed(
+          db,
+          FieldSeed.fromJson(
+            _with(
+              (s) =>
+                  addStairs(s, {'stairs_guidance': 'Önünüzde 10 basamak var.'}),
+            ),
+          ),
+        );
+        final stairs = (await NodeRepository(
+          db,
+        ).findAll()).singleWhere((n) => n.key == 'MERDIVEN');
+        expect(stairs.stairsGuidance, 'Önünüzde 10 basamak var.');
+        expect(stairs.isCardless, isTrue);
+        expect(report.untaggedNodes, isNot(contains('MERDIVEN')));
+      });
+    });
   });
 
   group('loadFieldSeed: anahtar kimliği ve sonradan bağlanan UID', () {

@@ -33,6 +33,24 @@ class TransitionOption {
 
   /// Seçim düğmesinde ve sesli komutta kullanılan ad.
   String get label => kind == NodeKind.elevator ? 'Asansör' : 'Merdiven';
+
+  /// Noktanın adındaki taraf ("sağ"/"sol"); aynı türden iki seçenek
+  /// olduğunda ("sağ merdiven", "sol merdiven") ayırt etmek için.
+  String? get side {
+    final words = normalizePlaceName(here.name).split(' ');
+    if (words.contains('sağ')) return 'sağ';
+    if (words.contains('sol')) return 'sol';
+    return null;
+  }
+
+  /// [all] içinde aynı türden başka seçenek varsa taraflı ad ("Sol
+  /// merdiven"), yoksa [label].
+  String choiceLabel(List<TransitionOption> all) {
+    final s = side;
+    final twin = all.any((o) => o != this && o.kind == kind);
+    if (!twin || s == null) return label;
+    return '${_cap(s)} ${label.toLowerCase()}';
+  }
 }
 
 /// Kat değişimi seçeneklerinin hesaplanma sonucu.
@@ -64,8 +82,10 @@ bool needsFloorChange(
 
 /// [start]'ın katından [toFloor]'a geçiş seçenekleri. Bir grup, her iki
 /// katta da noktası olan ve [start]'tan bu kattaki noktasına yürünebilen
-/// asansör/merdivendir. Bu kattaki etiketi bağlanmamış geçişler
+/// asansör/merdivendir. Bu kattaki etiketi bağlanmamış asansörler
 /// sunulmaz: kat değiştirme talimatı ancak o etiket okununca verilir.
+/// Merdivenlerde kart yoktur ([NavigationNode.isCardless]); kartsızlıkları
+/// eksik sayılmaz, her zaman sunulur.
 TransitionOptions findTransitionOptions({
   required NavigationNode start,
   required int toFloor,
@@ -84,7 +104,7 @@ TransitionOptions findTransitionOptions({
         .where((n) => n.transitionGroup == group && n.floor == toFloor)
         .firstOrNull;
     if (there == null) continue;
-    if (here.nfcId == null) {
+    if (here.nfcId == null && !here.isCardless) {
       unbound.add(here);
       continue;
     }
@@ -111,8 +131,11 @@ TransitionOptions findTransitionOptions({
 }
 
 /// Söylenen cümleden seçeneği bulur: "asansör(le)" veya "merdiven(den)".
-/// Tek bir türe ve o türde tek bir seçeneğe karşılık gelmiyorsa `null`
-/// (cümle yeni bir hedef olarak ele alınır).
+/// Aynı türden birden çok seçenek varsa (sağ ve sol merdiven) cümledeki
+/// "sağ"/"sol" ile seçilir; taraf söylenmezse en yakını (seçenekler kısa
+/// yürüyüş önce sıralıdır). Tek bir türe karşılık gelmiyorsa ya da söylenen
+/// taraf bir seçeneğe uymuyorsa `null` (cümle yeni bir hedef olarak ele
+/// alınır).
 TransitionOption? matchTransitionChoice(
   String spoken,
   List<TransitionOption> options,
@@ -124,7 +147,14 @@ TransitionOption? matchTransitionChoice(
   };
   if (kinds.length != 1) return null;
   final matching = options.where((o) => o.kind == kinds.single).toList();
-  return matching.length == 1 ? matching.single : null;
+  if (matching.length <= 1) return matching.firstOrNull;
+  final sides = {
+    if (words.contains('sağ')) 'sağ',
+    if (words.contains('sol')) 'sol',
+  };
+  if (sides.isEmpty) return matching.first;
+  final bySide = matching.where((o) => sides.contains(o.side)).toList();
+  return bySide.length == 1 ? bySide.single : null;
 }
 
 /// "zemin kat", "1. kat".
@@ -148,14 +178,16 @@ List<String> buildTransitionPrompt(
   NavigationNode destination,
   List<TransitionOption> options,
 ) {
-  final kinds = options.map((o) => '"${o.label.toLowerCase()}"').toSet();
+  final kinds = options
+      .map((o) => '"${o.choiceLabel(options).toLowerCase()}"')
+      .toSet();
   return [
-    '${destination.name} ${floorName(destination.floor!)}ta. '
+    '${shortPlaceName(destination.name)} ${floorName(destination.floor!)}ta. '
         'Kat değiştirmek için ${options.length} seçenek var.',
     for (final o in options)
       o.route.isEmpty
-          ? '${o.label}: ${o.here.name}, bulunduğunuz yer.'
-          : '${o.label}: ${o.here.name}, yaklaşık '
+          ? '${o.choiceLabel(options)}: ${o.here.name}, bulunduğunuz yer.'
+          : '${o.choiceLabel(options)}: ${o.here.name}, yaklaşık '
                 '${formatMeters(o.route.totalDistanceMeters)} metre.',
     'Seçmek için ${kinds.join(' ya da ')} deyin veya ekrandaki düğmeye '
         'dokunun.',
@@ -169,8 +201,18 @@ String transitionRouteSummary(
   TransitionOption option,
   String totalDistance,
 ) =>
-    '${destination.name} ${floorName(destination.floor!)}ta. '
+    '${shortPlaceName(destination.name)} ${floorName(destination.floor!)}ta. '
     'Önce ${option.here.name} noktasına gidin: toplam $totalDistance.';
+
+/// Kartsız merdivende okunan talimat: veride [NavigationNode.stairsGuidance]
+/// varsa olduğu gibi (basamak sayısı ve dönüşler veridedir), yoksa genel
+/// "merdivenle yukarı çıkın ve 1. kata gelin" cümlesi.
+String stairsInstruction(TransitionOption option) {
+  final guidance = option.here.stairsGuidance;
+  if (guidance != null && guidance.trim().isNotEmpty) return guidance.trim();
+  return '${floorChangeDirection(option).ttsPhrase} ve '
+      '${floorName(option.there.floor!)}a gelin.';
+}
 
 /// Seçilen geçişe yürüyüşün son adımına eklenen cümle.
 const transitionArrivalHint =
@@ -185,16 +227,20 @@ List<String> buildFloorChangeInstructions(
 }) {
   final targetFloor = floorName(option.there.floor!);
   final move = floorChangeDirection(option).ttsPhrase;
+  // Merdiven talimatı varsa (veride) genel cümlenin yerine okunur.
+  final hasGuidance =
+      option.here.kind == NodeKind.stairs &&
+      (option.here.stairsGuidance?.trim().isNotEmpty ?? false);
   return [
     repeat
         ? 'Hâlâ ${floorName(option.here.floor!)}tasınız; kat değişmedi.'
         : '${option.here.name} doğrulandı.',
-    '$move ve ${targetFloor}a gelin.',
+    hasGuidance ? stairsInstruction(option) : '$move ve ${targetFloor}a gelin.',
     option.there.nfcId == null
         ? '${_cap(targetFloor)}taki ${option.there.name} etiketi henüz '
               'eşleştirilmedi; ${targetFloor}ta eşleştirilmiş bir etiketi '
-              'okutun. ${destination.name} rotası oradan devam edecek.'
+              'okutun. ${shortPlaceName(destination.name)} rotası oradan devam edecek.'
         : '${_cap(targetFloor)}ta ${option.there.name} etiketini okutun. '
-              '${destination.name} rotası oradan devam edecek.',
+              '${shortPlaceName(destination.name)} rotası oradan devam edecek.',
   ];
 }

@@ -129,7 +129,10 @@ class _PlaceTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final details = [
       if (isHere) 'Buradasınız',
-      if (place.nfcId == null) 'Etiketi henüz eşleştirilmedi',
+      if (place.isCardless)
+        'Merdiven (kart yok)'
+      else if (place.nfcId == null)
+        'Etiketi henüz eşleştirilmedi',
     ];
     return ListTile(
       minTileHeight: 64,

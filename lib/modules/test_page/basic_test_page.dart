@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_blind_navigation/model/navigation_node.dart';
 import 'package:flutter_blind_navigation/modules/test_page/basic_test_controller.dart';
+import 'package:flutter_blind_navigation/modules/test_page/graph_map_page.dart';
+import 'package:flutter_blind_navigation/modules/home/home_controller.dart';
 import 'package:get/get.dart';
 
 class BasicTestPage extends GetView<BasicTestController> {
@@ -121,6 +124,8 @@ class BasicTestPage extends GetView<BasicTestController> {
             const Divider(),
             const _StepDataSection(),
             const Divider(),
+            const _SimulationSection(),
+            const Divider(),
             const _GraphSection(),
           ],
         ),
@@ -210,6 +215,7 @@ class _StepDataSection extends GetView<BasicTestController> {
             ),
           ],
         ),
+        const _ShortStepLimitRow(),
         Obx(
           () => SelectableText(
             controller.stepData.join('\n'),
@@ -218,6 +224,158 @@ class _StepDataSection extends GetView<BasicTestController> {
         ),
       ],
     );
+  }
+}
+
+/// Kartsız rota denemesi: "Neredesiniz?" ve "Nereye?" seçilir, kart
+/// okutulmuş gibi rota hesaplanır. Düğüm haritası da buradan açılır.
+class _SimulationSection extends GetView<BasicTestController> {
+  const _SimulationSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    Widget picker(
+      String label,
+      Rxn<NavigationNode> selected,
+      List<NavigationNode> places,
+    ) => DropdownButtonFormField<int>(
+      // Liste yenilenince seçili nokta yeni listede yoksa boş kalır.
+      key: ValueKey('$label-${places.length}'),
+      initialValue: places.any((p) => p.id == selected.value?.id)
+          ? selected.value!.id
+          : null,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: label,
+        border: const OutlineInputBorder(),
+      ),
+      items: [
+        for (final p in places)
+          DropdownMenuItem(
+            value: p.id,
+            child: Text(
+              '${p.key ?? '#${p.id}'} — ${p.name}',
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
+      onChanged: (id) =>
+          selected.value = places.where((p) => p.id == id).firstOrNull,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        Semantics(
+          header: true,
+          child: Text('Kartsız rota denemesi', style: text.titleMedium),
+        ),
+        const Text(
+          'Kart okutmadan konum ve hedef seçin. Konum, kart okunmuş gibi '
+          'doğrulanmış sayılır; kartı bağlanmamış noktalar da seçilebilir.',
+        ),
+        Obx(() {
+          final places = controller.places;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: [
+              picker('Neredesiniz? (konum)', controller.simStart, places),
+              picker(
+                'Nereye gitmek istiyorsunuz? (hedef)',
+                controller.simTarget,
+                places,
+              ),
+            ],
+          );
+        }),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            Obx(
+              () => FilledButton.icon(
+                icon: const Icon(Icons.alt_route),
+                label: const Text('Rotayı hesapla'),
+                onPressed:
+                    controller.simStart.value == null ||
+                        controller.simTarget.value == null
+                    ? null
+                    : controller.runSimulation,
+              ),
+            ),
+            Obx(
+              () => OutlinedButton.icon(
+                icon: const Icon(Icons.my_location),
+                label: const Text('Yalnızca konumu ayarla'),
+                onPressed: controller.simStart.value == null
+                    ? null
+                    : () => controller.debugLocate(controller.simStart.value!),
+              ),
+            ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.map_outlined),
+              label: const Text('Düğüm haritasını aç'),
+              onPressed: () async {
+                await controller.loadGraph();
+                controller.refreshStepData();
+                if (!context.mounted) return;
+                await Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const GraphMapPage()),
+                );
+                controller.refreshStepData();
+              },
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Kısa talimat sınırı: bu kadar adım ya da daha kısa talimatlar "tamam"
+/// beklenmeden sonrakiyle birlikte okunur. Pilot denemesi için; 0 kapalı.
+class _ShortStepLimitRow extends GetView<BasicTestController> {
+  const _ShortStepLimitRow();
+
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() {
+      final limit = controller.shortStepLimit.value;
+      final label = limit == 0
+          ? 'Kısa talimat birleştirme: kapalı'
+          : 'Kısa talimat sınırı: $limit adım';
+      return Row(
+        children: [
+          Expanded(child: Semantics(liveRegion: true, child: Text(label))),
+          IconButton(
+            tooltip: 'Kısa talimat sınırını azalt',
+            icon: const Icon(Icons.remove),
+            onPressed: limit > 0
+                ? () => controller.changeShortStepLimit(-1)
+                : null,
+          ),
+          IconButton(
+            tooltip: 'Kısa talimat sınırını artır',
+            icon: const Icon(Icons.add),
+            onPressed: limit < HomeController.maxShortStepLimit
+                ? () => controller.changeShortStepLimit(1)
+                : null,
+          ),
+          TextButton(
+            onPressed: limit == shortStepMaxSteps
+                ? null
+                : controller.resetShortStepLimit,
+            child: Semantics(
+              label: 'Kısa talimat sınırını varsayılana döndür',
+              excludeSemantics: true,
+              child: const Text('Varsayılan'),
+            ),
+          ),
+        ],
+      );
+    });
   }
 }
 

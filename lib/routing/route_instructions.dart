@@ -46,7 +46,7 @@ List<String> buildRouteInstructions({
   assert(!route.isEmpty, 'Boş rota için talimat üretilmez.');
   final steps = route.connections;
   final lines = <String>[
-    '${spokenPlaceName(destination.name)} için rota hazır. '
+    '${shortPlaceName(destination.name)} için rota hazır. '
         'Toplam ${formatDistance(route.totalDistanceMeters, stepLengthMeters)}.',
   ];
   for (var i = 0; i < steps.length; i++) {
@@ -54,7 +54,7 @@ List<String> buildRouteInstructions({
     final node = nodesById[step.destinationNodeId];
     final next = node == null
         ? '${step.destinationNodeId} numaralı nokta'
-        : spokenPlaceName(node.name);
+        : shortPlaceName(node.name);
     final isLast = i == steps.length - 1;
     final movement = _movement(
       step.direction,
