@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:get/get.dart';
 
+import 'package:flutter_blind_navigation/l10n/l10n.dart';
 import 'package:flutter_blind_navigation/model/navigation_node.dart';
 import 'package:flutter_blind_navigation/modules/home/home_controller.dart';
 import 'package:flutter_blind_navigation/modules/home/place_picker_page.dart';
@@ -165,8 +166,9 @@ class _Overlay extends StatelessWidget {
             borderRadius: BorderRadius.circular(24),
             clipBehavior: Clip.antiAlias,
             child: Semantics(
+              // Ekran adı (namesRoute) duyurulmaz: TalkBack onu uygulamanın
+              // kendi konuşmasıyla aynı anda okuyordu.
               scopesRoute: true,
-              namesRoute: true,
               explicitChildNodes: true,
               label: name,
               child: Padding(padding: const EdgeInsets.all(12), child: child),
@@ -178,106 +180,91 @@ class _Overlay extends StatelessWidget {
   );
 }
 
-/// Adım ekranı: üstte "Kapat", ortada okunan talimat, ekranın büyük kısmında
-/// solda "Önceki adım", sağda "Sonraki adım". "Sonraki adım" "tamam" demekle
-/// aynıdır; merdiven talimatında kat değişimini onaylar.
+/// Adım ekranı (v11). Yerleri sabit beş büyük düğme; görmeden dokunarak
+/// öğrenilir:
+///
+///     Kapat        | Neredeyim
+///     ------- Konuş --------   (küçük talimat satırı)
+///     Önceki adım  | Sonraki adım
+///
+/// "Sonraki adım" "tamam" demekle aynıdır; merdiven talimatında kat
+/// değişimini onaylar. "Neredeyim" "Kayboldum"u da kapsar (son kart,
+/// bulunulan adım, en yakın kartlar). Mikrofon yalnızca "Konuş"a
+/// dokununca açılır.
 class StepPanel extends GetView<HomeController> {
   const StepPanel({super.key});
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    const gap = SizedBox(width: 12, height: 12);
     return _Overlay(
-      name: 'Adım ekranı',
+      name: l10n.stepScreen,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Üst sıra: solda "Kapat", sağda "Kayboldum". Yolculukta mikrofon
-          // kullanılmaz; kaybolan kullanıcı düğmeyle yardım ister.
           Row(
             children: [
               Expanded(
                 child: Semantics(
-                  sortKey: const OrdinalSortKey(3),
+                  sortKey: const OrdinalSortKey(4),
                   child: _TopBarButton(
-                    label: 'Kapat',
-                    semanticLabel: 'Adım ekranını kapat',
-                    hint: 'Sol üst köşe. Ana ekrana döner. Yol tarifi ve '
-                        'sesli komutlar devam eder.',
+                    label: l10n.close,
+                    semanticLabel: l10n.closeStepScreen,
+                    hint: l10n.closeHint,
                     onTap: controller.closeStepPanel,
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
+              gap,
               Expanded(
                 child: Semantics(
-                  sortKey: const OrdinalSortKey(2),
+                  sortKey: const OrdinalSortKey(3),
                   child: _TopBarButton(
-                    label: 'Kayboldum',
-                    semanticLabel: 'Kayboldum',
-                    hint: 'Sağ üst köşe. Son okunan kartı, bulunduğunuz adımı '
-                        've en yakın kartları söyler.',
-                    icon: Icons.help_outline_rounded,
+                    label: l10n.whereAmI,
+                    semanticLabel: l10n.whereAmI,
+                    hint: l10n.whereAmIPanelHint,
+                    icon: Icons.my_location,
                     color: AppColors.warning,
-                    onTap: controller.lost,
+                    onTap: controller.whereAmI,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          gap,
           Expanded(
             flex: 2,
-            child: Semantics(
-              sortKey: const OrdinalSortKey(4),
-              container: true,
-              child: Obx(
-                () => Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                controller.stepPanelTitle.value,
-                                style: text.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.petrol,
-                                ),
-                              ),
-                            ),
-                            if (controller.isListening.value)
-                              const Row(
-                                children: [
-                                  Icon(Icons.mic, color: AppColors.success),
-                                  Text(' Dinleniyor'),
-                                ],
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Expanded(
-                          child: SingleChildScrollView(
-                            child: Text(
-                              controller.stepPanelText.value,
-                              style: text.titleLarge?.copyWith(
-                                color: AppColors.textPrimary,
-                                height: 1.35,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Gören bir yardımcı ve deneme ekibi için küçük talimat satırı.
+                Semantics(
+                  sortKey: const OrdinalSortKey(5),
+                  container: true,
+                  child: Obx(
+                    () => Text(
+                      '${controller.stepPanelTitle.value}: '
+                      '${controller.stepPanelText.value}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.bodyMedium?.copyWith(
+                        color: AppColors.textPrimary,
+                      ),
                     ),
                   ),
                 ),
-              ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: Semantics(
+                    sortKey: const OrdinalSortKey(2),
+                    child: const MicButton(inPanel: true),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 12),
+          gap,
           Expanded(
             flex: 3,
             child: Row(
@@ -287,9 +274,8 @@ class StepPanel extends GetView<HomeController> {
                   child: Semantics(
                     sortKey: const OrdinalSortKey(1),
                     child: BigButton(
-                      label: 'Önceki adım',
-                      hint: 'Ekranın sol yarısı. Bir önceki talimatı yeniden '
-                          'okur.',
+                      label: l10n.previousStep,
+                      hint: l10n.previousHint,
                       icon: Icons.arrow_back_rounded,
                       background: Colors.white,
                       foreground: AppColors.petrol,
@@ -297,15 +283,13 @@ class StepPanel extends GetView<HomeController> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
+                gap,
                 Expanded(
                   child: Semantics(
                     sortKey: const OrdinalSortKey(0),
                     child: BigButton(
-                      label: 'Sonraki adım',
-                      hint: 'Ekranın sağ yarısı. Bu adımı bitirdiyseniz '
-                          'dokunun; sıradaki talimat okunur. "Tamam" demekle '
-                          'aynıdır.',
+                      label: l10n.nextStep,
+                      hint: l10n.nextHint,
                       icon: Icons.arrow_forward_rounded,
                       onTap: controller.nextStep,
                     ),
@@ -332,14 +316,14 @@ class ChoicePanel extends GetView<HomeController> {
       final status = controller.routeStatus.value;
       final lines = controller.routeLines.toList();
       return _Overlay(
-        name: 'Seçim ekranı',
+        name: l10n.choiceScreen,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _TopBarButton(
-              label: 'Vazgeç',
-              semanticLabel: 'Vazgeç',
-              hint: 'Seçimi ve hedefi bırakır, ana ekrana döner.',
+              label: l10n.cancel,
+              semanticLabel: l10n.cancel,
+              hint: l10n.cancelHint,
               onTap: controller.cancelNavigation,
             ),
             const SizedBox(height: 12),
@@ -381,17 +365,16 @@ class ChoiceButtons extends GetView<HomeController> {
     if (status == RouteStatus.confirming) {
       buttons = [
         BigButton(
-          label: 'Hayır',
-          hint: 'Bu hedefe gitmek istemiyorum. Ekranın sol yarısı.',
+          label: l10n.no,
+          hint: l10n.noHint,
           icon: Icons.close_rounded,
           background: Colors.white,
           foreground: AppColors.error,
           onTap: () => controller.answerConfirm(false),
         ),
         BigButton(
-          label: 'Evet',
-          hint: 'Bu hedefe gitmek istiyorum; rota hesaplanır. Ekranın sağ '
-              'yarısı.',
+          label: l10n.yes,
+          hint: l10n.yesHint,
           icon: Icons.check_rounded,
           background: AppColors.success,
           onTap: () => controller.answerConfirm(true),
@@ -403,13 +386,14 @@ class ChoiceButtons extends GetView<HomeController> {
           BigButton(
             label: o.label,
             subtitle: o.route.isEmpty
-                ? 'bulunduğunuz yerde'
-                : 'yaklaşık ${formatMeters(o.route.totalDistanceMeters)} m',
+                ? l10n.atYourPlace
+                : l10n.metersShort(formatMeters(o.route.totalDistanceMeters)),
             hint: o.route.isEmpty
-                ? '${o.label} ile kat değiştir. Bulunduğunuz yerde.'
-                : '${o.label} ile kat değiştir. Yaklaşık '
-                      '${formatMeters(o.route.totalDistanceMeters)} metre '
-                      'uzakta.',
+                ? l10n.changeFloorHere(o.label)
+                : l10n.changeFloorAway(
+                    o.label,
+                    formatMeters(o.route.totalDistanceMeters),
+                  ),
             icon: o.kind == NodeKind.elevator ? Icons.elevator : Icons.stairs,
             onTap: () => controller.chooseTransition(o),
           ),
@@ -443,29 +427,32 @@ class StatusStrip extends GetView<HomeController> {
     return Obx(() {
       final node = controller.currentNode.value;
       final location = switch (controller.locationStatus.value) {
-        LocationStatus.verified => 'Konum: ${shortPlaceName(node!.name)}',
-        LocationStatus.estimated =>
-          'Tahmini konum: ${shortPlaceName(node!.name)}',
-        LocationStatus.checking => 'Konum kontrol ediliyor…',
-        LocationStatus.unknownTag => 'Bu kart kayıtlı değil',
-        _ => 'Konum bilinmiyor: en yakın kartı okutun',
+        LocationStatus.verified => l10n.statusLocation(
+          shortPlaceName(node!.name),
+        ),
+        LocationStatus.estimated => l10n.statusEstimated(
+          shortPlaceName(node!.name),
+        ),
+        LocationStatus.checking => l10n.locChecking,
+        LocationStatus.unknownTag => l10n.statusUnknownTag,
+        _ => l10n.statusNoLocation,
       };
       final status = controller.routeStatus.value;
       final lines = controller.routeLines;
       final route = switch (status) {
-        RouteStatus.idle => 'Gitmek istediğiniz yeri söyleyin.',
-        RouteStatus.processing => 'Rota hesaplanıyor…',
+        RouteStatus.idle => l10n.statusIdle,
+        RouteStatus.processing => l10n.routeCalculating,
         _ => lines.isEmpty ? '' : lines.first,
       };
       final nfc = switch (controller.nfcState.value) {
         NfcState.enabled => null,
         NfcState.disabled => "NFC kapalı: Ayarlar'dan açın",
-        NfcState.unsupported => 'Bu telefonda NFC yok',
+        NfcState.unsupported => l10n.nfcMissingShort,
       };
       final heard = controller.isListening.value
           ? (controller.recognizedText.value.isEmpty
-                ? 'Dinleniyor…'
-                : 'Duyulan: ${controller.recognizedText.value}')
+                ? l10n.listeningEllipsis
+                : l10n.heard(controller.recognizedText.value))
           : null;
       final all = [?nfc, location, route, ?heard];
       return Semantics(
@@ -519,22 +506,33 @@ class StatusStrip extends GetView<HomeController> {
   }
 }
 
-/// Mikrofon düğmesi (büyük). TalkBack etiketi sabit: "Hedefi söyle".
+/// Büyük mikrofon düğmesi; mikrofon yalnızca dokununca açılır. Düzen B/C'de
+/// "Hedefi söyle", adım ekranında ([inPanel]) beyaz "Konuş". TalkBack
+/// etiketi dinlerken de değişmez.
 class MicButton extends GetView<HomeController> {
-  const MicButton({super.key});
+  final bool inPanel;
+
+  const MicButton({super.key, this.inPanel = false});
 
   @override
   Widget build(BuildContext context) => Obx(() {
     final available = controller.sttAvailable.value;
     final listening = controller.isListening.value;
     return BigButton(
-      label: available ? 'Hedefi söyle' : 'Ses tanıma yok',
-      subtitle: listening ? 'Dinleniyor… durdurmak için dokunun' : null,
-      hint: available
-          ? 'Dokunun. "Dinliyorum" sesinden sonra gitmek istediğiniz yeri ya '
-                'da bir komut söyleyin. Dinlerken dokunmak durdurur.'
-          : 'Mikrofon izni veya Türkçe konuşma tanıma gerekli.',
+      label: !available
+          ? l10n.sttNone
+          : inPanel
+          ? l10n.talk
+          : l10n.sayDestination,
+      subtitle: listening ? l10n.listeningTapToStop : null,
+      hint: !available
+          ? l10n.sttNeedsPermission
+          : inPanel
+          ? l10n.talkHint
+          : l10n.micHintBig,
       icon: listening ? Icons.stop_rounded : Icons.mic,
+      background: inPanel ? Colors.white : AppColors.petrol,
+      foreground: inPanel ? AppColors.petrol : Colors.white,
       onTap: available ? controller.toggleListening : null,
     );
   });
@@ -553,7 +551,10 @@ class BigMicLayout extends GetView<HomeController> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(sortKey: const OrdinalSortKey(2), child: const StatusStrip()),
+          Semantics(
+            sortKey: const OrdinalSortKey(2),
+            child: const StatusStrip(),
+          ),
           const SizedBox(height: 12),
           Expanded(
             flex: 5,
@@ -610,7 +611,10 @@ class QuadrantLayout extends GetView<HomeController> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(sortKey: const OrdinalSortKey(4), child: const StatusStrip()),
+          Semantics(
+            sortKey: const OrdinalSortKey(4),
+            child: const StatusStrip(),
+          ),
           gap,
           Expanded(
             child: Row(
@@ -641,8 +645,8 @@ class QuadrantLayout extends GetView<HomeController> {
                   child: Semantics(
                     sortKey: const OrdinalSortKey(2),
                     child: BigButton(
-                      label: 'Neredeyim',
-                      hint: 'Bulunduğunuz yeri ve sıradaki adımı söyler.',
+                      label: l10n.whereAmI,
+                      hint: l10n.whereAmIHint,
                       icon: Icons.my_location,
                       background: Colors.white,
                       foreground: AppColors.petrol,
@@ -677,8 +681,8 @@ class _RepeatButton extends GetView<HomeController> {
 
   @override
   Widget build(BuildContext context) => BigButton(
-    label: 'Tekrar et',
-    hint: 'Son söyleneni yeniden okur.',
+    label: l10n.repeat,
+    hint: l10n.repeatButtonHint,
     icon: Icons.replay_rounded,
     background: Colors.white,
     foreground: AppColors.petrol,
@@ -689,9 +693,8 @@ class _RepeatButton extends GetView<HomeController> {
 class _PlacesButton extends GetView<HomeController> {
   @override
   Widget build(BuildContext context) => BigButton(
-    label: 'Listeden hedef seç',
-    hint: 'Konuşmadan hedef seçmek için. Gidilecek yerlerin listesi açılır; '
-        'bir yere dokununca adı okunur, seçmek için ona yeniden dokunun.',
+    label: l10n.pickFromList,
+    hint: l10n.pickFromListHint,
     icon: Icons.list_alt_rounded,
     background: Colors.white,
     foreground: AppColors.petrol,
@@ -704,9 +707,8 @@ class _OpenStepsButton extends GetView<HomeController> {
 
   @override
   Widget build(BuildContext context) => BigButton(
-    label: 'Adım ekranı',
-    hint: 'Büyük Önceki adım ve Sonraki adım düğmelerini açar; bulunulan '
-        'adım okunur.',
+    label: l10n.stepScreen,
+    hint: l10n.stepPanelHint,
     icon: Icons.directions_walk_rounded,
     onTap: controller.openStepPanel,
   );

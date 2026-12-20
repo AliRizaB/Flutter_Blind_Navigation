@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:get/get.dart';
 
+import 'package:flutter_blind_navigation/l10n/l10n.dart';
 import 'package:flutter_blind_navigation/model/navigation_node.dart';
 import 'package:flutter_blind_navigation/modules/home/home_controller.dart';
 import 'package:flutter_blind_navigation/modules/home/home_layout.dart';
@@ -124,7 +125,7 @@ class _DebugButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => IconButton(
-    tooltip: 'Paket test ekranı (geliştirici)',
+    tooltip: l10n.debugTooltip,
     iconSize: 28,
     constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
     icon: const Icon(Icons.bug_report_outlined),
@@ -166,7 +167,7 @@ class _Header extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Dijital Kampüs Asistanı',
+                  l10n.appTitle,
                   style: text.headlineSmall?.copyWith(
                     fontWeight: FontWeight.w800,
                     color: AppColors.textPrimary,
@@ -174,7 +175,7 @@ class _Header extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'İç Mekân Navigasyonu',
+                  l10n.appSubtitle,
                   style: text.titleSmall?.copyWith(
                     color: AppColors.textSecondary,
                   ),
@@ -205,10 +206,8 @@ class _ManualLocationCard extends GetView<HomeController> {
       button: true,
       enabled: true,
       focusable: true,
-      label: 'Manuel Konum Seç',
-      hint:
-          'Dokunun. Kayıtlı yerlerin listesi açılır; gitmek istediğiniz yeri '
-          'seçin.',
+      label: l10n.manualSelect,
+      hint: l10n.manualSelectHint,
       excludeSemantics: true,
       onTap: () => _open(context),
       child: Card(
@@ -238,7 +237,7 @@ class _ManualLocationCard extends GetView<HomeController> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Manuel Konum Seç',
+                          l10n.manualSelect,
                           style: text.titleMedium?.copyWith(
                             fontWeight: FontWeight.w700,
                             color: AppColors.textPrimary,
@@ -246,7 +245,7 @@ class _ManualLocationCard extends GetView<HomeController> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Gitmek istediğiniz yeri listeden seçin',
+                          l10n.manualSelectSubtitle,
                           style: text.bodyMedium?.copyWith(
                             color: AppColors.textSecondary,
                           ),
@@ -284,23 +283,18 @@ class _MicSection extends GetView<HomeController> {
       // odaktaki düğmenin etiketi değişince TalkBack onu yeniden okur ve
       // mikrofon bu sesi hedef sanır.
       final label = !available
-          ? 'Ses tanıma kullanılamıyor'
+          ? l10n.sttUnavailable
           : listening
-          ? 'Dinlemeyi durdur'
-          : 'Hedefi söyle';
-      final semanticLabel = available ? 'Hedefi söyle' : label;
-      final hint = available
-          ? 'Dokunun. "Dinliyorum" sesinden sonra gitmek istediğiniz yeri '
-                'söyleyin. Dinlerken dokunmak durdurur.'
-          : 'Mikrofon izni veya Türkçe konuşma tanıma gerekli.';
+          ? l10n.stopListening
+          : l10n.sayDestination;
+      final semanticLabel = available ? l10n.sayDestination : label;
+      final hint = available ? l10n.micHintClassic : l10n.sttNeedsPermission;
 
       final message = !available
-          ? 'Mikrofon izni veya Türkçe konuşma tanıma gerekli.'
+          ? l10n.sttNeedsPermission
           : listening
-          ? (heard.isEmpty ? 'Dinleniyor…' : 'Duyulan: $heard')
-          : (heard.isEmpty
-                ? 'Dokunun ve gitmek istediğiniz yeri söyleyin.'
-                : 'Duyulan: $heard');
+          ? (heard.isEmpty ? l10n.listeningEllipsis : l10n.heard(heard))
+          : (heard.isEmpty ? l10n.tapAndSay : l10n.heard(heard));
       final messageStyle = text.bodyLarge!.copyWith(
         color: AppColors.textSecondary,
       );
@@ -417,7 +411,7 @@ class _RouteCard extends GetView<HomeController> {
 
       final processing = status == RouteStatus.processing;
       final summary = processing
-          ? 'Rota hesaplanıyor…'
+          ? l10n.routeCalculating
           : (lines.isEmpty ? '' : lines.first);
       final steps = processing ? const <String>[] : lines.skip(1);
       final (icon, color) = switch (status) {
@@ -452,7 +446,7 @@ class _RouteCard extends GetView<HomeController> {
                 Semantics(
                   header: true,
                   child: Text(
-                    'Rota',
+                    l10n.routeTitle,
                     style: text.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                       color: AppColors.textPrimary,
@@ -479,16 +473,14 @@ class _RouteCard extends GetView<HomeController> {
                   const SizedBox(height: 12),
                   Semantics(
                     button: true,
-                    label: 'Adım ekranını aç',
-                    hint:
-                        'Büyük Önceki adım ve Sonraki adım düğmelerini açar; '
-                        'bulunulan adım okunur.',
+                    label: l10n.openStepPanel,
+                    hint: l10n.stepPanelHint,
                     excludeSemantics: true,
                     onTap: controller.openStepPanel,
                     child: FilledButton.icon(
                       onPressed: controller.openStepPanel,
                       icon: const Icon(Icons.directions_walk),
-                      label: const Text('Adım ekranını aç'),
+                      label: Text(l10n.openStepPanel),
                     ),
                   ),
                 ],
@@ -511,9 +503,9 @@ class _TransitionButton extends GetView<HomeController> {
   @override
   Widget build(BuildContext context) {
     final distance = option.route.isEmpty
-        ? 'bulunduğunuz yer'
-        : 'yaklaşık ${formatMeters(option.route.totalDistanceMeters)} metre';
-    final label = '${option.choiceLabel(controller.transitionOptions)} ile git';
+        ? l10n.hereDistance
+        : l10n.metersLong(formatMeters(option.route.totalDistanceMeters));
+    final label = l10n.goWith(option.choiceLabel(controller.transitionOptions));
     return Semantics(
       button: true,
       label: label,
@@ -554,65 +546,59 @@ class _NfcCard extends GetView<HomeController> {
                   Icons.portable_wifi_off,
                   AppColors.error,
                   nfcState == NfcState.unsupported
-                      ? 'Bu telefonda NFC yok'
+                      ? l10n.nfcMissingShort
                       : "NFC kapalı: Ayarlar'dan açın",
                 )
               : scanning
-              ? const _Status(
-                  Icons.nfc,
-                  AppColors.success,
-                  'NFC taraması açık: etiket bekleniyor',
-                )
-              : const _Status(
+              ? _Status(Icons.nfc, AppColors.success, l10n.nfcScanning)
+              : _Status(
                   Icons.pause_circle_outline,
                   AppColors.textSecondary,
-                  'NFC taraması kapalı',
+                  l10n.nfcStopped,
                 );
 
           final tag = uid.isEmpty
-              ? const _Status(
+              ? _Status(
                   Icons.label_off_outlined,
                   AppColors.textSecondary,
-                  'Henüz etiket okunmadı',
+                  l10n.noTagYet,
                 )
               : _Status(
                   Icons.label_outline,
                   AppColors.textPrimary,
-                  'Okunan etiket: $uid',
+                  l10n.tagRead(uid),
                 );
 
           final location = switch (status) {
-            LocationStatus.none => const _Status(
+            LocationStatus.none => _Status(
               Icons.location_off_outlined,
               AppColors.warning,
-              'Konum doğrulanmadı',
+              l10n.locUnverified,
             ),
-            LocationStatus.checking => const _Status(
+            LocationStatus.checking => _Status(
               Icons.hourglass_top,
               AppColors.textSecondary,
-              'Konum kontrol ediliyor…',
+              l10n.locChecking,
             ),
             LocationStatus.verified => _Status(
               Icons.check_circle_outline,
               AppColors.success,
-              'Konum doğrulandı: ${shortPlaceName(node?.name ?? '')}',
+              l10n.locVerified(shortPlaceName(node?.name ?? '')),
             ),
             LocationStatus.estimated => _Status(
               Icons.stairs_outlined,
               AppColors.warning,
-              'Tahmini konum (merdivenle): '
-              '${shortPlaceName(node?.name ?? '')}. '
-              'İlk kart okununca doğrulanır.',
+              l10n.locEstimatedStairs(shortPlaceName(node?.name ?? '')),
             ),
-            LocationStatus.unknownTag => const _Status(
+            LocationStatus.unknownTag => _Status(
               Icons.error_outline,
               AppColors.warning,
-              'Konum doğrulanmadı: bu etiket kayıtlı değil',
+              l10n.locUnknownTag,
             ),
-            LocationStatus.error => const _Status(
+            LocationStatus.error => _Status(
               Icons.error_outline,
               AppColors.error,
-              'Konum doğrulanmadı: veritabanı okunamadı',
+              l10n.locDbError,
             ),
           };
 
@@ -622,7 +608,7 @@ class _NfcCard extends GetView<HomeController> {
               Semantics(
                 header: true,
                 child: Text(
-                  'NFC ile konum',
+                  l10n.nfcSectionTitle,
                   style: text.titleMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                     color: AppColors.textPrimary,
@@ -640,15 +626,14 @@ class _NfcCard extends GetView<HomeController> {
                 onPressed: available ? controller.toggleNfcScan : null,
                 icon: Icon(scanning ? Icons.stop_circle_outlined : Icons.nfc),
                 label: Text(
-                  scanning ? 'NFC taramasını durdur' : 'NFC taramasını başlat',
+                  scanning ? l10n.nfcStop : l10n.nfcStart,
                   textAlign: TextAlign.center,
                 ),
               ),
               if (available && !scanning) ...[
                 const SizedBox(height: 8),
                 Text(
-                  'Taramayı başlattıktan sonra telefonunuzun arka üst kısmını '
-                  'en yakın etikete yaklaştırın.',
+                  l10n.nfcHelp,
                   style: text.bodyMedium?.copyWith(
                     color: AppColors.textSecondary,
                   ),

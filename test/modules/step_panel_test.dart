@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 
+import 'package:flutter_blind_navigation/l10n/l10n.dart';
 import 'package:flutter_blind_navigation/modules/home/home_controller.dart';
 import 'package:flutter_blind_navigation/modules/home/home_layout.dart';
 import 'package:flutter_blind_navigation/modules/home/home_page.dart';
@@ -78,10 +79,10 @@ void main() {
         controller.stepPanelText.value,
         startsWith('1. adım: Giriş kapısına sırtınızı verin.'),
       );
-      expect(tts.spoken.last, contains(RouteMessages.stepPanelIntro));
+      expect(tts.spoken.last, contains(l10n.stepPanelIntro));
       // Düğmeyle ilerlenir: "tamam" istenmez, mikrofon kendiliğinden
       // açılmaz (telefon kendi sesini duymasın).
-      expect(tts.spoken.last, isNot(contains(RouteMessages.stepByStepHint)));
+      expect(tts.spoken.last, isNot(contains(l10n.stepByStepHint)));
       expect(stt.isListening.value, isFalse);
 
       // "Sonraki adım" sonraki talimatı okur (kısa 2. talimat 3. ile
@@ -113,7 +114,7 @@ void main() {
       await controller.closeStepPanel();
       await settle();
       expect(controller.stepPanelOpen.value, isFalse);
-      expect(tts.spoken.last, RouteMessages.stepPanelClosed);
+      expect(tts.spoken.last, l10n.stepPanelClosed);
       expect(controller.routeStatus.value, RouteStatus.found);
 
       // Yoldaki kart: rota yeniden hesaplanır, ekran kapalı kalır.
@@ -128,25 +129,28 @@ void main() {
       expect(tts.spoken.last, contains('1. adım: Kapıya sırtınızı verin.'));
     });
 
-    test('merdivende "Sonraki adım": önce talimat, sonra kat değişimi', () async {
-      await scan('Z_SAG_GIRIS');
-      await goTo('P214');
-      await say('merdiven');
-      expect(controller.stepPanelOpen.value, isTrue);
-      expect(controller.stepPanelTitle.value, '1. adım / 2');
+    test(
+      'merdivende "Sonraki adım": önce talimat, sonra kat değişimi',
+      () async {
+        await scan('Z_SAG_GIRIS');
+        await goTo('P214');
+        await say('merdiven');
+        expect(controller.stepPanelOpen.value, isTrue);
+        expect(controller.stepPanelTitle.value, '1. adım / 2');
 
-      await controller.nextStep();
-      await settle();
-      expect(controller.stepPanelTitle.value, '2. adım / 2');
-      expect(controller.stepPanelText.value, contains('basamak'));
-      expect(controller.currentNode.value!.key, 'Z_SAG_GIRIS');
+        await controller.nextStep();
+        await settle();
+        expect(controller.stepPanelTitle.value, '2. adım / 2');
+        expect(controller.stepPanelText.value, contains('basamak'));
+        expect(controller.currentNode.value!.key, 'Z_SAG_GIRIS');
 
-      await controller.nextStep();
-      await settle();
-      expect(controller.currentNode.value!.key, 'K1_SAG_ORTA_MERDIVEN');
-      expect(controller.locationStatus.value, LocationStatus.estimated);
-      expect(controller.stepPanelOpen.value, isTrue);
-    });
+        await controller.nextStep();
+        await settle();
+        expect(controller.currentNode.value!.key, 'K1_SAG_ORTA_MERDIVEN');
+        expect(controller.locationStatus.value, LocationStatus.estimated);
+        expect(controller.stepPanelOpen.value, isTrue);
+      },
+    );
 
     test('asansörde kat değişimi gösterilir; "Sonraki" kartı bekler', () async {
       await scan('Z_SAG_GIRIS');
@@ -162,7 +166,7 @@ void main() {
 
       await controller.nextStep();
       await settle();
-      expect(tts.spoken.last, RouteMessages.waitCard);
+      expect(tts.spoken.last, l10n.waitCard);
       expect(controller.routeStatus.value, RouteStatus.changeFloor);
     });
 
@@ -183,7 +187,7 @@ void main() {
       expect(controller.routeStatus.value, RouteStatus.cancelled);
       expect(controller.destination.value, isNull);
       expect(controller.transitionOptions, isEmpty);
-      expect(tts.spoken.last, RouteMessages.cancelled);
+      expect(tts.spoken.last, l10n.cancelled);
     });
   });
 
@@ -246,7 +250,18 @@ void main() {
       expect(find.bySemanticsLabel('Sonraki adım'), findsOneWidget);
       expect(find.bySemanticsLabel('Önceki adım'), findsOneWidget);
       expect(find.bySemanticsLabel('Adım ekranını kapat'), findsOneWidget);
-      expect(find.bySemanticsLabel('Kayboldum'), findsOneWidget);
+      // v11: üstte Kapat | Neredeyim (Kayboldum'u da kapsar), ortada Konuş.
+      expect(find.bySemanticsLabel('Neredeyim'), findsOneWidget);
+      expect(find.bySemanticsLabel('Konuş'), findsOneWidget);
+      final close = tester.getCenter(find.text('Kapat'));
+      final where = tester.getCenter(find.text('Neredeyim'));
+      final talk = tester.getCenter(find.text('Konuş'));
+      expect(where.dx, greaterThan(close.dx));
+      expect(talk.dy, greaterThan(close.dy));
+      expect(
+        tester.getCenter(find.text('Sonraki adım')).dy,
+        greaterThan(talk.dy),
+      );
       // Sonraki adım sağda, önceki solda.
       final next = tester.getCenter(find.text('Sonraki adım'));
       final previous = tester.getCenter(find.text('Önceki adım'));
@@ -255,14 +270,14 @@ void main() {
       final size = tester.getSize(find.bySemanticsLabel('Sonraki adım'));
       expect(size.height, greaterThan(200));
 
-      expect(find.text('1. adım / 3'), findsOneWidget);
+      expect(find.textContaining('1. adım / 3: '), findsOneWidget);
       await tester.tap(find.text('Sonraki adım'));
       await tester.pumpAndSettle();
-      expect(find.text('2–3. adımlar / 3'), findsOneWidget);
+      expect(find.textContaining('2–3. adımlar / 3: '), findsOneWidget);
 
       await tester.tap(find.text('Önceki adım'));
       await tester.pumpAndSettle();
-      expect(find.text('1. adım / 3'), findsOneWidget);
+      expect(find.textContaining('1. adım / 3: '), findsOneWidget);
 
       await tester.tap(find.text('Kapat'));
       await tester.pumpAndSettle();
@@ -284,8 +299,9 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('düzen B: kaydırma yok; onay düğmeleri alttaki sabit alanda',
-        (tester) async {
+    testWidgets('düzen B: kaydırma yok; onay düğmeleri alttaki sabit alanda', (
+      tester,
+    ) async {
       smallPhone(tester);
       await pumpHome(tester, HomeLayout.bigMic);
       expect(find.byType(Scrollable), findsNothing);
@@ -314,12 +330,18 @@ void main() {
       expect(find.bySemanticsLabel('Sonraki adım'), findsOneWidget);
     });
 
-    testWidgets('düzen C: dört büyük düğme; seçimler açılır pencerede',
-        (tester) async {
+    testWidgets('düzen C: dört büyük düğme; seçimler açılır pencerede', (
+      tester,
+    ) async {
       smallPhone(tester);
       await pumpHome(tester, HomeLayout.quadrants);
       expect(find.byType(Scrollable), findsNothing);
-      for (final label in ['Hedefi söyle', 'Tekrar et', 'Neredeyim', 'Listeden hedef seç']) {
+      for (final label in [
+        'Hedefi söyle',
+        'Tekrar et',
+        'Neredeyim',
+        'Listeden hedef seç',
+      ]) {
         expect(find.text(label), findsOneWidget);
       }
 

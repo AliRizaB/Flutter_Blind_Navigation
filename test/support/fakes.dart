@@ -1,5 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 
+import 'package:flutter_blind_navigation/l10n/l10n.dart';
 import 'package:flutter_blind_navigation/service/database_service.dart';
 import 'package:flutter_blind_navigation/service/nfc_service.dart';
 import 'package:flutter_blind_navigation/service/stt_service.dart';
@@ -160,6 +161,10 @@ class FakeStt extends SttService {
     isListening.value = false;
   }
 
+  @override
+  Future<void> setLanguage(AppLanguage language) async =>
+      log.add('stt.language.${language.code}');
+
   /// Tam bir dinleme oturumu: kısmi sonuçlar, ardından nihai sonuç.
   void say(
     String text, {
@@ -227,6 +232,10 @@ class FakeTts extends TtsService {
     fakeRate = rate.clamp(TtsService.minRate, TtsService.maxRate).toDouble();
     log.add('tts.rate');
   }
+
+  @override
+  Future<void> setLanguage(AppLanguage language) async =>
+      log.add('tts.language.${language.code}');
 
   @override
   Future<void> speak(String text) async {

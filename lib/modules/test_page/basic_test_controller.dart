@@ -58,6 +58,8 @@ class BasicTestController extends GetxController {
     ('Daha hızlı', 'Daha hızlı konuş'),
     ('Normal hız', 'Normal hızda konuş'),
     ('Adımım 65 cm', 'Adımım 65 santim'),
+    ('Kayboldum', 'Kayboldum'),
+    ('Adım bul', 'Adım bul'),
     ('Evet', 'Evet'),
     ('Hayır', 'Hayır'),
     ('Asansör', 'Asansör'),

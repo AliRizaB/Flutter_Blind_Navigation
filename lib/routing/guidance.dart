@@ -1,3 +1,4 @@
+import 'package:flutter_blind_navigation/l10n/l10n.dart';
 import 'package:flutter_blind_navigation/model/navigation_node.dart';
 import 'package:flutter_blind_navigation/model/node_connections.dart';
 import 'package:flutter_blind_navigation/routing/destination_matcher.dart';
@@ -16,7 +17,7 @@ TurnDirection turnBetween(int from, int to) {
 }
 
 /// Kullanıcıya tek seferde söylenen bir yürüyüş adımı: önce [turn], sonra
-/// yaklaşık [meters] metre yürüyüp [target] noktasına varış.
+/// [meters] metre yürüyüp [target] noktasına varış.
 class GuidedLeg {
   final TurnDirection turn;
   final int heading;
@@ -35,7 +36,8 @@ class GuidedLeg {
 /// ([NavigationNode.facingHeading]) ve her bağlantının yönü bilinmeli.
 bool canGuide(RouteResult route, NavigationNode start) =>
     start.facingHeading != null &&
-    start.kind?.facingPhrase != null &&
+    start.kind != null &&
+    l10n.facing(start.kind!) != null &&
     route.connections.every((c) => c.heading != null);
 
 /// Rotayı adımlara böler. Aynı yönde devam eden bağlantılar, aradaki
@@ -82,12 +84,11 @@ List<GuidedLeg> buildLegs({
 
 /// Plan yönlü rotayı ekranda gösterilen ve aynı sırayla seslendirilen
 /// satırlara çevirir. İlk satır [summary]'nin döndürdüğü özettir; son adıma
-/// [arrivalHint] (ör. "Kapıdaki etiketi okutun.") eklenir. Mesafeler plandan
-/// hesaplandığı için "yaklaşık" diye söylenir.
+/// [arrivalHint] (ör. "Kapıdaki etiketi okutun.") eklenir.
 ///
-/// [summary] toplam mesafeyi okunacak hâliyle alır: "yaklaşık 20,8 metre"
-/// ya da [stepLengthMeters] verildiyse "yaklaşık 20,8 metre (yaklaşık 32
-/// adım)". "Adım" yalnızca ayak adımı anlamında kullanılır; talimat sayısı
+/// [summary] toplam mesafeyi okunacak hâliyle alır: "20,8 metre" ya da
+/// [stepLengthMeters] verildiyse "20,8 metre (yaklaşık 32 adım)"; metrenin
+/// önünde "yaklaşık" söylenmez. "Adım" yalnızca ayak adımı anlamında kullanılır; talimat sayısı
 /// söylenmez (iki anlam karışıyordu).
 List<String> buildGuidedInstructions({
   required RouteResult route,
@@ -98,24 +99,21 @@ List<String> buildGuidedInstructions({
   double? stepLengthMeters,
 }) {
   final legs = buildLegs(route: route, nodesById: nodesById, start: start);
-  String approx(double m) => 'yaklaşık ${formatDistance(m, stepLengthMeters)}';
-  final lines = [summary(approx(route.totalDistanceMeters))];
+  String distance(double m) => formatDistance(m, stepLengthMeters);
+  final lines = [summary(distance(route.totalDistanceMeters))];
   for (final (i, leg) in legs.indexed) {
-    final meters = approx(leg.meters);
-    final move = switch (leg.turn) {
-      TurnDirection.forward => '$meters düz ilerleyin.',
-      _ => '${leg.turn.ttsPhrase} ve $meters ilerleyin.',
-    };
+    final meters = distance(leg.meters);
+    final move = leg.turn == TurnDirection.forward
+        ? l10n.moveForward(meters)
+        : l10n.moveTurn(leg.turn, meters);
     final step = i == 0
-        ? '${start.kind!.facingPhrase}. ${_capitalize(move)}'
+        ? '${l10n.facing(start.kind!)}. ${_capitalize(move)}'
         : _capitalize(move);
-    final isLast = i == legs.length - 1;
+    final place = shortPlaceName(leg.target.name);
     lines.add(
-      isLast
-          ? '${i + 1}. $step Varış noktası: ${shortPlaceName(leg.target.name)}. '
-                '$arrivalHint'
-          : '${i + 1}. $step Sonraki nokta: '
-                '${shortPlaceName(leg.target.name)}.',
+      i == legs.length - 1
+          ? '${i + 1}. $step ${l10n.arrivalPoint(place)}. $arrivalHint'
+          : '${i + 1}. $step ${l10n.nextPoint(place)}.',
     );
   }
   return lines;
@@ -127,15 +125,15 @@ String arrivalHintFor(NavigationNode target) {
     // Merdivende kart yok: varış kartla doğrulanmaz, talimat okunur.
     final guidance = target.stairsGuidance?.trim();
     return guidance == null || guidance.isEmpty
-        ? 'Burada kart yok; merdivenin başına geldiniz.'
+        ? l10n.arrivalHintStairs
         : guidance;
   }
   if (target.nfcId == null) {
-    return 'Bu noktanın etiketi henüz eşleştirilmedi; varış doğrulanamaz.';
+    return l10n.arrivalHintUnbound;
   }
   return target.kind == NodeKind.room
-      ? 'Kapıdaki etiketi okutun.'
-      : 'Buradaki etiketi okutun.';
+      ? l10n.arrivalHintRoom
+      : l10n.arrivalHintPoint;
 }
 
 String _capitalize(String s) =>

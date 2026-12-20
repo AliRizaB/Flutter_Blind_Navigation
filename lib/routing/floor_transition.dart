@@ -1,7 +1,7 @@
+import 'package:flutter_blind_navigation/l10n/l10n.dart';
 import 'package:flutter_blind_navigation/model/navigation_node.dart';
 import 'package:flutter_blind_navigation/model/node_connections.dart';
 import 'package:flutter_blind_navigation/routing/destination_matcher.dart';
-import 'package:flutter_blind_navigation/routing/route_instructions.dart';
 import 'package:flutter_blind_navigation/routing/route_planner.dart';
 
 /// Kat değiştirmek için seçilebilen bir asansör veya merdiven.
@@ -43,7 +43,7 @@ class TransitionOption {
       : route.totalDistanceMeters + onward!.totalDistanceMeters;
 
   /// Seçim düğmesinde ve sesli komutta kullanılan ad.
-  String get label => kind == NodeKind.elevator ? 'Asansör' : 'Merdiven';
+  String get label => l10n.transitionLabel(kind);
 
   /// Noktanın adındaki taraf ("sağ"/"sol"); aynı türden iki seçenek
   /// olduğunda ("sağ merdiven", "sol merdiven") ayırt etmek için.
@@ -60,7 +60,7 @@ class TransitionOption {
     final s = side;
     final twin = all.any((o) => o != this && o.kind == kind);
     if (!twin || s == null) return label;
-    return '${_cap(s)} ${label.toLowerCase()}';
+    return l10n.sideLabel(s, label);
   }
 }
 
@@ -169,26 +169,29 @@ TransitionOption? matchTransitionChoice(
   List<TransitionOption> options,
 ) {
   final words = normalizePlaceName(spoken).split(' ');
+  // Türkçe ve İngilizce sözcükler her dilde tanınır.
   final kinds = {
-    if (words.any((w) => w.startsWith('asansör'))) NodeKind.elevator,
-    if (words.any((w) => w.startsWith('merdiven'))) NodeKind.stairs,
+    if (words.any(
+      (w) => w.startsWith('asansör') || w.startsWith('elevator') || w == 'lift',
+    ))
+      NodeKind.elevator,
+    if (words.any((w) => w.startsWith('merdiven') || w.startsWith('stair')))
+      NodeKind.stairs,
   };
   if (kinds.length != 1) return null;
   final matching = options.where((o) => o.kind == kinds.single).toList();
   if (matching.length <= 1) return matching.firstOrNull;
   final sides = {
-    if (words.contains('sağ')) 'sağ',
-    if (words.contains('sol')) 'sol',
+    if (words.contains('sağ') || words.contains('right')) 'sağ',
+    if (words.contains('sol') || words.contains('left')) 'sol',
   };
   if (sides.isEmpty) return matching.first;
   final bySide = matching.where((o) => sides.contains(o.side)).toList();
   return bySide.length == 1 ? bySide.single : null;
 }
 
-/// "zemin kat", "1. kat".
-String floorName(int floor) => floor == 0 ? 'zemin kat' : '$floor. kat';
-
-String _cap(String s) => '${s[0].toUpperCase()}${s.substring(1)}';
+/// "zemin kat", "1. kat" ("ground floor", "floor 1").
+String floorName(int floor) => l10n.floorName(floor);
 
 /// Asansör/merdiven ile kat değiştirme hareketi (yukarı/aşağı).
 TurnDirection floorChangeDirection(TransitionOption option) {
@@ -201,48 +204,38 @@ TurnDirection floorChangeDirection(TransitionOption option) {
   };
 }
 
-/// "merdivenle" / "asansörle".
-String _byKind(NodeKind kind) =>
-    kind == NodeKind.elevator ? 'asansörle' : 'merdivenle';
-
 /// Seçim istemi: hedefin katı ve her türün en yakını ([nearestPerKind]
 /// ile süzülmüş [options]): "Merdivenle mi, asansörle mi gitmek
 /// istersiniz?". Merdiven ve asansör adları okunmaz; yalnızca uzaklık.
 List<String> buildTransitionPrompt(
   NavigationNode destination,
   List<TransitionOption> options,
-) {
-  final question = options.map((o) => '${_byKind(o.kind)} mi').join(', ');
-  final words = options.map((o) => '"${o.label.toLowerCase()}"').toSet();
-  return [
-    '${shortPlaceName(destination.name)} ${floorName(destination.floor!)}ta. '
-        '${_cap(question)} gitmek istersiniz?',
-    for (final o in options)
-      o.route.isEmpty
-          ? '${o.label}: bulunduğunuz yerde.'
-          : '${o.label}: yaklaşık '
-                '${formatMeters(o.route.totalDistanceMeters)} metre uzakta.',
-    'Seçmek için ${words.join(' ya da ')} deyin veya ekrandaki düğmeye '
-        'dokunun.',
-  ];
-}
+) => l10n.transitionPrompt(destination, options);
 
 /// Seçilen geçişe yürüyüşün özeti (rota satırlarının ilki).
-/// [legDistance] bu kattaki yürüyüşün okunacak hâlidir: "yaklaşık 7 metre
-/// (yaklaşık 11 adım)". [tripDistance] verilirse (yolculuğun başında) iki
-/// kattaki yürüyüşün toplamı da söylenir; yolculuk boyunca bir daha
-/// söylenmez.
+/// [legDistance] bu kattaki yürüyüşün okunacak hâlidir: "7 metre (yaklaşık
+/// 11 adım)". [tripDistance] verilirse (yolculuğun başında) iki kattaki
+/// yürüyüşün toplamı da söylenir; yolculuk boyunca bir daha söylenmez.
 String transitionRouteSummary(
   NavigationNode destination,
   TransitionOption option,
   String legDistance, {
   String? tripDistance,
-}) =>
-    '${shortPlaceName(destination.name)} ${floorName(destination.floor!)}ta. '
-    '${tripDistance == null ? '' : 'Toplam yol $tripDistance; arada '
-              '${_byKind(option.kind)} kat değiştireceksiniz. '}'
-    'Önce ${option.here.name} noktasına gidin: '
-    '${tripDistance == null ? 'toplam ' : ''}$legDistance.';
+}) => l10n.transitionRouteSummary(
+  destination,
+  option,
+  legDistance,
+  tripDistance: tripDistance,
+);
+
+/// Yolculuğun başında okunan tanıtım: hedef, iki kattaki toplam yol ve
+/// kat değiştirme şekli. İlk noktaya (merdiven/asansör) mesafe söylenmez;
+/// onu 1. adım söyler.
+String transitionTripIntro(
+  NavigationNode destination,
+  TransitionOption option,
+  String tripDistance,
+) => l10n.transitionTripIntro(destination, option, tripDistance);
 
 /// Kartsız merdivende okunan talimat: veride [NavigationNode.stairsGuidance]
 /// varsa olduğu gibi (basamak sayısı ve dönüşler veridedir), yoksa genel
@@ -250,13 +243,11 @@ String transitionRouteSummary(
 String stairsInstruction(TransitionOption option) {
   final guidance = option.here.stairsGuidance;
   if (guidance != null && guidance.trim().isNotEmpty) return guidance.trim();
-  return '${floorChangeDirection(option).ttsPhrase} ve '
-      '${floorName(option.there.floor!)}a gelin.';
+  return l10n.stairsFallback(option);
 }
 
 /// Seçilen geçişe yürüyüşün son adımına eklenen cümle.
-const transitionArrivalHint =
-    'Etiketi okutun; kat değiştirme talimatı verilecek.';
+String get transitionArrivalHint => l10n.transitionArrivalHint;
 
 /// Geçiş etiketi okununca verilen talimat. [repeat] ise aynı kattaki etiket
 /// yeniden okutulmuştur: kat değişmemiştir.
@@ -264,23 +255,4 @@ List<String> buildFloorChangeInstructions(
   NavigationNode destination,
   TransitionOption option, {
   required bool repeat,
-}) {
-  final targetFloor = floorName(option.there.floor!);
-  final move = floorChangeDirection(option).ttsPhrase;
-  // Merdiven talimatı varsa (veride) genel cümlenin yerine okunur.
-  final hasGuidance =
-      option.here.kind == NodeKind.stairs &&
-      (option.here.stairsGuidance?.trim().isNotEmpty ?? false);
-  return [
-    repeat
-        ? 'Hâlâ ${floorName(option.here.floor!)}tasınız; kat değişmedi.'
-        : '${option.here.name} doğrulandı.',
-    hasGuidance ? stairsInstruction(option) : '$move ve ${targetFloor}a gelin.',
-    option.there.nfcId == null
-        ? '${_cap(targetFloor)}taki ${option.there.name} etiketi henüz '
-              'eşleştirilmedi; ${targetFloor}ta eşleştirilmiş bir etiketi '
-              'okutun. ${shortPlaceName(destination.name)} rotası oradan devam edecek.'
-        : '${_cap(targetFloor)}ta ${option.there.name} etiketini okutun. '
-              '${shortPlaceName(destination.name)} rotası oradan devam edecek.',
-  ];
-}
+}) => l10n.floorChangeInstructions(destination, option, repeat: repeat);

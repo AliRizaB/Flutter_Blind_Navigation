@@ -71,7 +71,7 @@ flutter run --debug -d <PHONE_ID> --dart-define-from-file=build\field_seed.defin
 | 3.2 | Say *"103"* | *"103 numaralı oda için rota hazır. Toplam 8 metre (yaklaşık 12 adım). İlk önce 5 metre (yaklaşık 8 adım) düz ilerleyin. Sonraki nokta: Toplantı Odası 1. Oradaki kartı okutunca devam edeceğim. Yolu tekrar duymak için "Tekrar et", tamamını duymak için "Tüm yolu söyle" deyin."* The screen shows **both** steps. | ☐ |
 | 3.3 | Say *"Tekrar et"* | The same route announcement again | ☐ |
 | 3.4 | Say *"Anlamadım, bir daha söyler misin?"* | The same route announcement again | ☐ |
-| 3.5 | Say *"Neredeyim ben"* | *"Konumunuz: Profesör Ali Veli'nin Odası. Hedef: 103 numaralı oda. İlk önce 5 metre (yaklaşık 8 adım) düz ilerleyin. Sonraki nokta: Toplantı Odası 1."* | ☐ |
+| 3.5 | Say *"Neredeyim ben"* | During a trip the long answer: *"Son okunan kart: Ali Veli'nin Odası. Hedef: 103 numaralı oda. Bulunduğunuz adım: 1. adım: İlk önce 5 metre (yaklaşık 8 adım) düz ilerleyin. … Oradan en yakın kartlı noktalar: … Durun ve en yakın NFC kartını bulup okutun; …"* (without a trip only *"Konumunuz: …"*) | ☐ |
 | 3.6 | Say *"Ne kadar kaldı?"* | *"Hedef: 103 numaralı oda. Kalan yol 8 metre (yaklaşık 12 adım)."* | ☐ |
 | 3.7 | Say *"Tüm yolu söyle"* | Both steps, ending with *"…Varış noktası: 103 numaralı oda, sağınızdaki kapı."* | ☐ |
 | 3.8 | Walk and scan card **B** | *"Konumunuz: Toplantı Odası 1. Doğru yoldasınız. … Sağa dönün ve 3 metre (yaklaşık 5 adım) ilerleyin. Varış noktası: 103 numaralı oda, sağınızdaki kapı. …"* | ☐ |
@@ -117,7 +117,7 @@ flutter run --debug -d <PHONE_ID> --dart-define-from-file=build\field_seed.defin
 |---|---|---|---|
 | 6.1 | Scan card **A** | *"Konumunuz: Giriş."* | ☐ |
 | 6.2 | Say *"Konferans salonuna gitmek istiyorum"* | *"Hedef: Konferans Salonu. Doğru mu?…"* | ☐ |
-| 6.3 | Say *"Evet"* | *"Konferans Salonu 1. katta. Kat değiştirmek için 2 seçenek var. Asansör: Zemin kat asansör, yaklaşık 4 metre. Merdiven: Zemin kat merdiven, yaklaşık 6 metre. Seçmek için "asansör" ya da "merdiven" deyin veya ekrandaki düğmeye dokunun."* Two buttons appear; the mic opens by itself. | ☐ |
+| 6.3 | Say *"Evet"* | *"Konferans Salonu 1. katta. Kat değiştirmek için 2 seçenek var. Asansör: Zemin kat asansör, 4 metre. Merdiven: Zemin kat merdiven, 6 metre. Seçmek için "asansör" ya da "merdiven" deyin veya ekrandaki düğmeye dokunun."* Two buttons appear; the mic opens by itself. | ☐ |
 | 6.4 | Say *"Tekrar et"* | The same choice question again | ☐ |
 | 6.5 | Say *"Asansör"* | *"Konferans Salonu 1. katta. Önce Zemin kat asansör noktasına gidin: toplam 4 metre (yaklaşık 6 adım). Sola dönün ve 4 metre (yaklaşık 6 adım) ilerleyin. Varış noktası: Zemin kat asansör. Etiketi okutun; kat değiştirme talimatı verilecek. …"* | ☐ |
 | 6.6 | Say *"Ne kadar kaldı?"* | *"Hedef: Konferans Salonu. Zemin kat asansör noktasına kalan yol 4 metre (yaklaşık 6 adım); orada kat değiştireceksiniz."* | ☐ |
@@ -149,7 +149,7 @@ flutter run --debug -d <PHONE_ID> --dart-define-from-file=build\field_seed.defin
 | 8.4 | With TalkBack on, swipe through the step screen | Reads *"Sonraki adım"*, *"Önceki adım"*, *"Kapat"* with their hints; nothing behind the screen is reachable | ☐ |
 | 8.5 | Tap **Kapat** (or the back button) | *"Adım ekranı kapandı. Sesli komutlar çalışmaya devam ediyor."*; the trip continues; "Adım ekranını aç" brings it back | ☐ |
 | 8.6 | Scan the next card mid-trip | Location + next step; **no** total distance and no summary | ☐ |
-| 8.7 | A blok: ask for a room on the other floor | *"… Merdivenle mi, asansörle mi gitmek istersiniz? Merdiven: yaklaşık … Asansör: …"*; no stairs names; then the whole-trip total once | ☐ |
+| 8.7 | A blok: ask for a room on the other floor | *"… Merdivenle mi, asansörle mi gitmek istersiniz? Merdiven: … metre uzakta. Asansör: …"*; no stairs names; then the whole-trip total once | ☐ |
 | 8.8 | Say *"merdiven"* | The nearest stairs is used | ☐ |
 | 8.9 | Walk to the stairs | The step reaching the stairs is read on its own (not merged with a short step) and waits for *"tamam"* | ☐ |
 | 8.10 | Tap **Sonraki adım** at the stairs | The stairs instruction is read as its own step, ending *"… gelince sonraki adıma geçin."*; tapping again after climbing continues on the next floor | ☐ |
@@ -170,6 +170,26 @@ flutter run --debug -d <PHONE_ID> --dart-define-from-file=build\field_seed.defin
 | 9.8 | Tap one place once, then the same place again | First tap reads its name and floor and marks it; second tap starts the route | ☐ |
 | 9.9 | Same as 9.7–9.8 with TalkBack on | The app does not talk over TalkBack; a double tap selects at once | ☐ |
 | 9.10 | Outside the step screen, say *"Kayboldum"* | Same answer as 9.5 | ☐ |
+
+## 10. Prototype v11 checks
+
+| # | Do / Say | Expected | ✓ |
+|---|---|---|---|
+| 10.1 | Start a floor-change trip | Intro says the destination, whole-trip total and "merdivenle/asansörle kat değiştireceksiniz"; the distance to the stairs/elevator is said **only** in step 1 | ☐ |
+| 10.2 | Listen to any distance | "7 metre (yaklaşık 11 adım)", no "yaklaşık" before meters | ☐ |
+| 10.3 | Start a second trip without restarting the app | Only *"Adım ekranı açıldı."* instead of the long description | ☐ |
+| 10.4 | TalkBack on, start a trip | TalkBack does not say "Adım ekranı" over the app's speech | ☐ |
+| 10.5 | Feel the step screen | Top: Kapat (left), Neredeyim (right); middle: Konuş; bottom: Önceki (left), Sonraki (right) | ☐ |
+| 10.6 | Tap **Konuş**, say *"ne kadar kaldı"* | Answers; the mic opened only because of the tap | ☐ |
+| 10.7 | Tap **Neredeyim** | Last card, current step, nearest cards, *"…en yakın NFC kartını bulup okutun; kartlar kapıların yanındaki duvarlarda…"* | ☐ |
+| 10.8 | Debug menu → Adım bul: choose 10 m, tap **"Adım bul" başlat**, **Test-1 okundu say**, **Test-2 okundu say**, then say *"on beş"* | *"10 metrede 15 adım. Adım uzunluğunuz yaklaşık 67 santim olarak kaydedildi."*; route footstep counts change | ☐ |
+| 10.9 | Same, but answer *"yüz"* | *"…alışılmadık bir sonuç; kaydedilmedi…"* | ☐ |
+| 10.10 | Scan a spare card, tap **Son kartı Test-1 yap**; scan it again | Starts the step test (*"Başlangıç kartı okundu…"*) and does not change the location | ☐ |
+| 10.11 | Start the step test, then say *"test iptal"* (also try it when asked for the step count) | *"Adım ölçme bırakıldı."*; nothing is saved | ☐ |
+| 10.12 | During a trip, say *"Neredeyim"* and tap the **Neredeyim** button in layout C | Both give the long answer of 10.7; without a trip only *"Konumunuz: …"* | ☐ |
+| 10.13 | Debug menu → **Uygulama dili** → English | Screen text and speech switch to English (debug menu stays Turkish); the choice survives an app restart | ☐ |
+| 10.14 | In English, scan a card, say *"P104"*, *"yes"*, then *"where am I"* | English route and long answer; Turkish commands still work | ☐ |
+| 10.15 | Debug menu → **Telefonun dili** on a phone set to Turkish / English | Turkish / English | ☐ |
 
 ## Notes
 

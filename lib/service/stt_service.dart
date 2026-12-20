@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_blind_navigation/l10n/l10n.dart';
 import 'package:get/get.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
@@ -42,7 +43,9 @@ class SttService extends GetxService {
   /// mikrofonu kapattıysa artmaz. Kullanıcıya "duyamadım" demek için.
   final RxInt noSpeechCount = 0.obs;
 
-  String _turkishLocaleId = 'tr_TR';
+  /// Tanıma dili; [setLanguage] cihazdaki yerellerden seçer.
+  String _localeId = 'tr_TR';
+  List<LocaleName> _locales = const [];
   int _sessionId = 0;
   bool _finalDelivered = false;
 
@@ -75,20 +78,23 @@ class SttService extends GetxService {
     );
 
     if (isAvaliable.value) {
-      final locales = await _speech.locales();
-      final trLocale = locales.firstWhereOrNull(
-        (l) => l.localeId.toLowerCase().startsWith('tr'),
-      );
-
-      if (trLocale != null) {
-        _turkishLocaleId = trLocale.localeId;
-      }
-      statusMessage.value = 'Hazır ($_turkishLocaleId)';
+      _locales = await _speech.locales();
+      await setLanguage(L10n.language);
+      statusMessage.value = 'Hazır ($_localeId)';
     } else {
       statusMessage.value = "STT kullanılamıyor";
     }
 
     return this;
+  }
+
+  /// Tanıma dilini değiştirir: cihazdaki ilk "[AppLanguage.code]*" yereli
+  /// (ör. tr_TR, en_US). Bulunamazsa önceki yerel kalır.
+  Future<void> setLanguage(AppLanguage language) async {
+    final match = _locales.firstWhereOrNull(
+      (l) => l.localeId.toLowerCase().startsWith(language.code),
+    );
+    if (match != null) _localeId = match.localeId;
   }
 
   Future<void> toggleListening() async {
@@ -107,7 +113,7 @@ class SttService extends GetxService {
         partialResults: true,
         autoPunctuation: true,
         enableHapticFeedback: true,
-        localeId: _turkishLocaleId,
+        localeId: _localeId,
         listenFor: const Duration(seconds: 30),
         pauseFor: const Duration(seconds: 3),
       ),

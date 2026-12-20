@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:flutter_blind_navigation/l10n/l10n.dart';
 import 'package:flutter_blind_navigation/model/navigation_node.dart';
-import 'package:flutter_blind_navigation/modules/home/home_controller.dart';
 import 'package:flutter_blind_navigation/repository/node_repository.dart';
 import 'package:flutter_blind_navigation/routing/destination_matcher.dart';
 
@@ -129,13 +129,13 @@ void main() {
           nodes.singleWhere((n) => n.key == key).name,
       ];
       expect(
-        RouteMessages.ambiguousSpoken('Arş. Gör.', names),
+        l10n.ambiguousSpoken('Arş. Gör.', names),
         '"Arş. Gör." için 2 yer bulundu: P104 (Oğuzhan Arı ve Burak '
         'Arslan); P111 (Emre Erol ve Emrullah Tan). Oda kodunu ya da '
         'kişinin adını söyleyin.',
       );
       expect(
-        RouteMessages.ambiguous('Arş. Gör.', names),
+        l10n.ambiguous('Arş. Gör.', names),
         contains('P104 Arş. Gör. Oğuzhan Arı odası'),
       );
     });

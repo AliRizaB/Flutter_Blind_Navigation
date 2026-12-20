@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_blind_navigation/l10n/l10n.dart';
 import 'package:flutter_blind_navigation/model/navigation_node.dart';
 import 'package:flutter_blind_navigation/modules/test_page/basic_test_controller.dart';
 import 'package:flutter_blind_navigation/modules/test_page/graph_map_page.dart';
 import 'package:flutter_blind_navigation/modules/home/home_controller.dart';
 import 'package:flutter_blind_navigation/modules/home/home_layout.dart';
+import 'package:flutter_blind_navigation/routing/route_instructions.dart';
+import 'package:flutter_blind_navigation/routing/step_calibration.dart';
 import 'package:get/get.dart';
 
 class BasicTestPage extends GetView<BasicTestController> {
@@ -122,10 +125,13 @@ class BasicTestPage extends GetView<BasicTestController> {
             ),
             const Divider(),
             const _LayoutSection(),
+            const _LanguageSection(),
             const Divider(),
             const _VoiceCommandsSection(),
             const Divider(),
             const _StepDataSection(),
+            const Divider(),
+            const _CalibrationSection(),
             const Divider(),
             const _SimulationSection(),
             const Divider(),
@@ -172,6 +178,128 @@ class _LayoutSection extends StatelessWidget {
                   ),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Uygulama dili: telefonun dili (Türkçe değilse İngilizce) ya da sabit
+/// Türkçe/İngilizce. Ekran, konuşma ve ses tanıma birlikte değişir; seçim
+/// kaydedilir. Geliştirici ekranının kendisi Türkçe kalır.
+class _LanguageSection extends StatelessWidget {
+  const _LanguageSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    if (!Get.isRegistered<HomeController>()) {
+      return const Text('Ana ekran henüz açılmadı.');
+    }
+    final home = Get.find<HomeController>();
+    String title(LanguageSetting s) => switch (s) {
+      LanguageSetting.system => 'Telefonun dili',
+      LanguageSetting.tr => AppLanguage.tr.nativeName,
+      LanguageSetting.en => AppLanguage.en.nativeName,
+    };
+    return Obx(
+      () => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            header: true,
+            child: Text('Uygulama dili', style: text.titleMedium),
+          ),
+          Text('Etkin dil: ${L10n.language.nativeName}'),
+          RadioGroup<LanguageSetting>(
+            groupValue: home.languageSetting.value,
+            onChanged: (v) {
+              if (v != null) home.setLanguage(v);
+            },
+            child: Column(
+              children: [
+                for (final s in LanguageSetting.values)
+                  RadioListTile<LanguageSetting>(
+                    value: s,
+                    title: Text(title(s)),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Adım bul" deneme kartları: gerçek kartlar yokken okumayı taklit eder,
+/// mesafeyi seçer, son okunan kartı deneme kartı yapar. Kartlar gezinme
+/// grafiğinde değildir (hedef ya da konum sayılmazlar).
+class _CalibrationSection extends StatelessWidget {
+  const _CalibrationSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    if (!Get.isRegistered<HomeController>()) {
+      return const Text('Ana ekran henüz açılmadı.');
+    }
+    final home = Get.find<HomeController>();
+    return Obx(
+      () => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            header: true,
+            child: Text('Adım bul (deneme kartları)', style: text.titleMedium),
+          ),
+          Text(
+            'Test-1: ${home.calibrationStartUid.value} → Test-2: '
+            '${home.calibrationEndUid.value}, '
+            '${formatMeters(home.calibrationMeters.value)} m. '
+            'Durum: ${home.calibration.value.name}. Adım uzunluğu: '
+            '${(home.stepLength * 100).round()} cm.',
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final m in StepCalibration.distanceChoices)
+                ChoiceChip(
+                  label: Text('${formatMeters(m)} m'),
+                  selected: home.calibrationMeters.value == m,
+                  onSelected: (_) => home.setCalibrationMeters(m),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton(
+                onPressed: home.startCalibration,
+                child: const Text('"Adım bul" başlat'),
+              ),
+              OutlinedButton(
+                onPressed: () => home.calibrationTag(start: true),
+                child: const Text('Test-1 okundu say'),
+              ),
+              OutlinedButton(
+                onPressed: () => home.calibrationTag(start: false),
+                child: const Text('Test-2 okundu say'),
+              ),
+              OutlinedButton(
+                onPressed: () => home.bindCalibrationCard(start: true),
+                child: const Text('Son kartı Test-1 yap'),
+              ),
+              OutlinedButton(
+                onPressed: () => home.bindCalibrationCard(start: false),
+                child: const Text('Son kartı Test-2 yap'),
+              ),
+            ],
           ),
         ],
       ),

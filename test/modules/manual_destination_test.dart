@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 
+import 'package:flutter_blind_navigation/l10n/l10n.dart';
 import 'package:flutter_blind_navigation/modules/home/home_controller.dart';
 import 'package:flutter_blind_navigation/modules/home/home_page.dart';
 import 'package:flutter_blind_navigation/service/database_service.dart';
@@ -159,7 +160,7 @@ void main() {
       await controller.selectDestination(places.first);
       await settle();
       expect(controller.routeStatus.value, RouteStatus.needsLocation);
-      expect(tts.spoken.last, RouteMessages.needsLocation);
+      expect(tts.spoken.last, l10n.needsLocation);
     });
 
     test('bulunulan yer seçilirse "zaten hedeftesiniz" denir', () async {
@@ -199,7 +200,7 @@ void main() {
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
 
     // TalkBack kapalı: liste açılınca nasıl seçileceği söylenir.
-    expect(tts.spoken, contains(RouteMessages.pickerIntro(6)));
+    expect(tts.spoken, contains(l10n.pickerIntro(6)));
 
     // İlk dokunuş adı okur, seçmez; ikinci dokunuş seçer.
     await tester.tap(find.text('Kütüphane'));
@@ -226,7 +227,7 @@ void main() {
       MaterialApp(theme: buildAppTheme(), home: const HomePage()),
     );
     await openPicker(tester);
-    expect(find.text(RouteMessages.noPlaces), findsOneWidget);
+    expect(find.text(l10n.noPlaces), findsOneWidget);
 
     await tester.tap(find.byTooltip('Geri'));
     await tester.pumpAndSettle();

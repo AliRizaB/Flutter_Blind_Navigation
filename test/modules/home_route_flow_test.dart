@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 
+import 'package:flutter_blind_navigation/l10n/l10n.dart';
 import 'package:flutter_blind_navigation/modules/home/home_controller.dart';
 import 'package:flutter_blind_navigation/modules/home/home_page.dart';
 import 'package:flutter_blind_navigation/service/database_service.dart';
@@ -16,13 +17,13 @@ import '../support/fakes.dart';
 import '../support/route_fixture.dart';
 
 // Varsayılan adım uzunluğu 0,65 m ile.
-const _kutuphaneLines = [
+final _kutuphaneLines = [
   'Kütüphane için rota hazır. Toplam 12,5 metre (yaklaşık 19 adım).',
   'İlk önce 5 metre (yaklaşık 8 adım) düz ilerleyin. '
       'Sonraki nokta: Koridor A.',
   'Son olarak sağa dönün ve 7,5 metre (yaklaşık 12 adım) ilerleyin. '
       'Varış noktası: Kütüphane.',
-  RouteMessages.repeatHintMulti,
+  l10n.repeatHintMulti,
 ];
 
 /// Seste özet + yalnızca ilk talimat. Koridor A kartlı olduğu için ilk
@@ -31,10 +32,10 @@ const _kutuphaneLines = [
 /// tanıtılır ve talimat sayısı söylenir.
 final _kutuphaneSpoken = [
   _kutuphaneLines[0],
-  RouteMessages.stepPanelIntro,
-  RouteMessages.stepCount(2),
+  l10n.stepPanelIntro,
+  l10n.stepCount(2),
   '1. adım: ${_kutuphaneLines[1]}',
-  RouteMessages.continueHint,
+  l10n.continueHint,
 ].join(' ');
 
 void main() {
@@ -103,7 +104,7 @@ void main() {
       stt.say('  kütüphane. ', partials: ['kü', 'kütüp']);
       await settle();
       expect(controller.routeStatus.value, RouteStatus.confirming);
-      expect(controller.routeLines, [RouteMessages.confirm('Kütüphane')]);
+      expect(controller.routeLines, [l10n.confirm('Kütüphane')]);
       expect(connectionQueries(), 0, reason: 'onaydan önce rota yok');
       tts.spoken.clear();
       log.clear();
@@ -129,9 +130,8 @@ void main() {
         tts.spoken.clear();
       }
 
-      final step1 =
-          '1. adım: ${_kutuphaneLines[1]} ${RouteMessages.continueHint}';
-      final step2 = '2. adım: ${_kutuphaneLines[2]} ${RouteMessages.lastStep}';
+      final step1 = '1. adım: ${_kutuphaneLines[1]} ${l10n.continueHint}';
+      final step2 = '2. adım: ${_kutuphaneLines[2]} ${l10n.lastStep}';
 
       test('kart noktasında "tamam" beklenmez, mikrofon açılmaz', () async {
         await scanTag(girisUid);
@@ -150,7 +150,7 @@ void main() {
         expect(tts.spoken.last, step2);
 
         await say('tamam');
-        expect(tts.spoken.last, RouteMessages.noMoreSteps);
+        expect(tts.spoken.last, l10n.noMoreSteps);
       });
 
       test('"tekrar et" o anki adımı, "önceki" bir öncekini okur', () async {
@@ -166,12 +166,12 @@ void main() {
         expect(tts.spoken.last, step1);
 
         await say('önceki adım');
-        expect(tts.spoken.last, '${RouteMessages.firstStepAlready} $step1');
+        expect(tts.spoken.last, '${l10n.firstStepAlready} $step1');
       });
 
       test('rota yokken etkin rota olmadığı söylenir', () async {
         await say('talimat');
-        expect(tts.spoken, [RouteMessages.noActiveRoute]);
+        expect(tts.spoken, [l10n.noActiveRoute]);
       });
 
       test('yeni etiket okununca sıra yeni rotanın başına döner', () async {
@@ -193,8 +193,8 @@ void main() {
         await settle();
 
         expect(controller.routeStatus.value, RouteStatus.needsLocation);
-        expect(controller.routeLines, [RouteMessages.needsLocation]);
-        expect(tts.spoken, [RouteMessages.needsLocation]);
+        expect(controller.routeLines, [l10n.needsLocation]);
+        expect(tts.spoken, [l10n.needsLocation]);
         // Açılışta okunan ayarlar dışında veritabanına gidilmez.
         expect(
           db.queriedTables.where((t) => t != DBConstants.settingsTable),
@@ -261,7 +261,7 @@ void main() {
       await settle();
 
       expect(controller.routeStatus.value, RouteStatus.idle);
-      expect(tts.spoken, [RouteMessages.notHeardRetry]);
+      expect(tts.spoken, [l10n.notHeardRetry]);
     });
 
     test('hiçbir şey duyulmazsa mikrofon bir kez yeniden açılır; ikincide '
@@ -269,13 +269,13 @@ void main() {
       stt.beginSession();
       stt.handleError('error_speech_timeout');
       await settle();
-      expect(tts.spoken, [RouteMessages.notHeardRetry]);
+      expect(tts.spoken, [l10n.notHeardRetry]);
       expect(log.last, 'stt.listen');
 
       log.clear();
       stt.handleStatus('done'); // Yeniden açılan dinleme de sessiz bitti.
       await settle();
-      expect(tts.spoken.last, RouteMessages.notHeard);
+      expect(tts.spoken.last, l10n.notHeard);
       expect(log, isNot(contains('stt.listen')));
     });
 
@@ -366,7 +366,7 @@ void main() {
       await settle();
 
       // Tek anons: onay sorusu. Rota onaydan sonra hesaplanır.
-      expect(tts.spoken, [RouteMessages.confirm('Kütüphane')]);
+      expect(tts.spoken, [l10n.confirm('Kütüphane')]);
       expect(connectionQueries(), 0);
     });
 
@@ -435,7 +435,7 @@ void main() {
       await sayConfirmed('Kütüphane');
 
       expect(controller.routeStatus.value, RouteStatus.databaseError);
-      expect(controller.routeLines, [RouteMessages.databaseError]);
+      expect(controller.routeLines, [l10n.databaseError]);
     });
 
     test('tutarsız graf verisi beklenmeyen hata olarak bildirilir', () async {
@@ -451,7 +451,7 @@ void main() {
       await sayConfirmed('Kütüphane');
 
       expect(controller.routeStatus.value, RouteStatus.error);
-      expect(controller.routeLines, [RouteMessages.error]);
+      expect(controller.routeLines, [l10n.error]);
     });
   });
 
@@ -484,13 +484,13 @@ void main() {
       // orada yazılıdır. Kapatınca rota kartı görünür.
       expect(controller.stepPanelOpen.value, isTrue);
       expect(find.bySemanticsLabel('Adım ekranını kapat'), findsOneWidget);
-      expect(find.text('1. adım / 2'), findsOneWidget);
+      expect(find.textContaining('1. adım / 2: '), findsOneWidget);
       expect(tts.spoken.last, _kutuphaneSpoken);
       await tester.tap(find.text('Kapat'));
       await tester.pumpAndSettle();
       expect(controller.stepPanelOpen.value, isFalse);
       expect(find.bySemanticsLabel('Adım ekranını kapat'), findsNothing);
-      expect(tts.spoken.last, RouteMessages.stepPanelClosed);
+      expect(tts.spoken.last, l10n.stepPanelClosed);
 
       await tester.scrollUntilVisible(
         find.text(_kutuphaneLines.last),

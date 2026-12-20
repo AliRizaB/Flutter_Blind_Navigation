@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 
+import 'package:flutter_blind_navigation/l10n/l10n.dart';
 import 'package:flutter_blind_navigation/modules/home/home_controller.dart';
 import 'package:flutter_blind_navigation/repository/settings_repository.dart';
 import 'package:flutter_blind_navigation/service/database_service.dart';
@@ -14,19 +15,19 @@ import '../support/fakes.dart';
 import '../support/real_cards.dart';
 
 // Varsayılan adım uzunluğu 0,65 m: 3 m ≈ 5, 5 m ≈ 8, 8 m ≈ 12 adım.
-const _aToB = [
+final _aToB = [
   'Toplantı Odası 1 için rota hazır. Toplam 5 metre (yaklaşık 8 adım).',
   '5 metre (yaklaşık 8 adım) düz ilerleyin. '
       'Varış noktası: Toplantı Odası 1, solunuzdaki kapı.',
-  RouteMessages.repeatHint,
+  l10n.repeatHint,
 ];
-const _aToC = [
+final _aToC = [
   '103 numaralı oda için rota hazır. Toplam 8 metre (yaklaşık 12 adım).',
   'İlk önce 5 metre (yaklaşık 8 adım) düz ilerleyin. '
       'Sonraki nokta: Toplantı Odası 1.',
   'Son olarak sağa dönün ve 3 metre (yaklaşık 5 adım) ilerleyin. '
       'Varış noktası: 103 numaralı oda, sağınızdaki kapı.',
-  RouteMessages.repeatHintMulti,
+  l10n.repeatHintMulti,
 ];
 
 /// Seste özet + yalnızca ilk talimat okunur. Gerçek kartlarda her nokta
@@ -35,15 +36,15 @@ const _aToC = [
 /// komutu gibi).
 String _spokenMulti(List<String> lines) => [
   lines[0],
-  RouteMessages.stepPanelIntro,
-  RouteMessages.stepCount(lines.length - 2),
+  l10n.stepPanelIntro,
+  l10n.stepCount(lines.length - 2),
   '1. adım: ${lines[1]}',
-  RouteMessages.continueHint,
+  l10n.continueHint,
 ].join(' ');
 
 /// Tek talimatlı rota: talimat sayısı söylenmez.
 String _spokenSingle(List<String> lines) =>
-    [lines[0], RouteMessages.stepPanelIntro, ...lines.skip(1)].join(' ');
+    [lines[0], l10n.stepPanelIntro, ...lines.skip(1)].join(' ');
 
 /// Gerçek kartlarla uçtan uca akış: kart okut → hedefi söyle → (kısmi
 /// eşleşmede onayla) → rota seslendirilir → yolda kart okut → yeniden
@@ -165,7 +166,7 @@ void main() {
     test('kayıtsız kart sesle bildirilir', () async {
       await scan('04:FF:FF:FF');
       expect(controller.locationStatus.value, LocationStatus.unknownTag);
-      expect(lastSpoken(), RouteMessages.unknownTag);
+      expect(lastSpoken(), l10n.unknownTag);
     });
 
     test('UID küçük harfle gelirse eşleşmez (biçim birebir olmalı)', () async {
@@ -208,7 +209,7 @@ void main() {
             'Sonraki nokta: Toplantı Odası 1.',
         'Son olarak geri dönün ve 5 metre (yaklaşık 8 adım) ilerleyin. '
             "Varış noktası: Ali Veli'nin Odası, sağınızdaki kapı.",
-        RouteMessages.repeatHintMulti,
+        l10n.repeatHintMulti,
       ]);
     });
 
@@ -227,7 +228,7 @@ void main() {
     test('kart okutmadan hedef söylenirse önce kart istenir', () async {
       await say('103');
       expect(controller.routeStatus.value, RouteStatus.needsLocation);
-      expect(lastSpoken(), RouteMessages.needsLocation);
+      expect(lastSpoken(), l10n.needsLocation);
     });
 
     test('okutulan kartın kendi adı söylenirse "zaten hedeftesiniz"', () async {
@@ -304,7 +305,7 @@ void main() {
 
       expect(controller.routeStatus.value, RouteStatus.cancelled);
       expect(controller.destination.value, isNull);
-      expect(lastSpoken(), RouteMessages.declined);
+      expect(lastSpoken(), l10n.declined);
       expect(log.last, 'stt.listen');
     });
 
@@ -356,7 +357,7 @@ void main() {
 
     test('henüz bir şey söylenmediyse ne yapılacağı söylenir', () async {
       await say('Tekrar et');
-      expect(lastSpoken(), RouteMessages.nothingToRepeat);
+      expect(lastSpoken(), l10n.nothingToRepeat);
     });
   });
 
@@ -373,7 +374,7 @@ void main() {
         'Hedef: 103 numaralı oda. Rota devam ediyor.',
         'Sağa dönün ve 3 metre (yaklaşık 5 adım) ilerleyin. '
             'Varış noktası: 103 numaralı oda, sağınızdaki kapı.',
-        RouteMessages.repeatHint,
+        l10n.repeatHint,
       ]);
       // Seste özet satırı yok: konum + sıradaki talimat.
       final lines = controller.routeLines;
@@ -408,7 +409,7 @@ void main() {
         'Hedef: Toplantı Odası 1. Rota devam ediyor.',
         'Geri dönün ve 3 metre (yaklaşık 5 adım) ilerleyin. '
             'Varış noktası: Toplantı Odası 1, solunuzdaki kapı.',
-        RouteMessages.repeatHint,
+        l10n.repeatHint,
       ]);
       expect(controller.destination.value?.id, roomBId);
 
@@ -426,7 +427,7 @@ void main() {
 
       await scan('04:FF:FF:FF');
 
-      expect(lastSpoken(), RouteMessages.unknownTag);
+      expect(lastSpoken(), l10n.unknownTag);
       expect(controller.destination.value?.id, roomCId);
       expect(controller.routeLines, route);
 
@@ -451,23 +452,31 @@ void main() {
   group('sesli komutlar', () {
     test('"Neredeyim?" konum yoksa kart istenir', () async {
       await say('Neredeyim?');
-      expect(lastSpoken(), RouteMessages.whereUnknown);
+      expect(lastSpoken(), l10n.whereUnknown);
     });
 
-    test('"Neredeyim?" konum + hedef + sıradaki adım', () async {
+    test('"Neredeyim?" yolculukta uzun cevap: son kart, adım, en yakın '
+        'kartlar', () async {
       await scan(cardAUid);
+      await say('Ben neredeyim');
+      // Yolculuk yokken kısa cevap.
+      expect(lastSpoken(), "Konumunuz: Ali Veli'nin Odası.");
+
       await sayAndConfirm('103');
       await say('Ben neredeyim');
       expect(
         lastSpoken(),
-        "Konumunuz: Ali Veli'nin Odası. Hedef: 103 numaralı oda. "
-        '${_aToC[1]}',
+        startsWith(
+          "Son okunan kart: Ali Veli'nin Odası. Hedef: 103 numaralı oda. "
+          'Bulunduğunuz adım: 1. adım: ${_aToC[1]}',
+        ),
       );
+      expect(lastSpoken(), endsWith(l10n.lostSearch));
     });
 
     test('"Ne kadar kaldı?" kalan mesafe; rota yoksa söylenir', () async {
       await say('Ne kadar kaldı');
-      expect(lastSpoken(), RouteMessages.noActiveRoute);
+      expect(lastSpoken(), l10n.noActiveRoute);
 
       await scan(cardAUid);
       await sayAndConfirm('103');
@@ -568,7 +577,7 @@ void main() {
 
     test('"Adımım" sayı anlaşılmazsa nasıl söyleneceği anlatılır', () async {
       await say('adım uzunluğum ne');
-      expect(lastSpoken(), RouteMessages.stepAsk);
+      expect(lastSpoken(), l10n.stepAsk);
     });
 
     test('kayıtlı ayarlar açılışta yüklenir', () async {
@@ -630,7 +639,7 @@ void main() {
       Get.reset();
       setUpWith(nfcState: NfcState.disabled);
       await settle();
-      expect(tts.spoken, [RouteMessages.nfcOff]);
+      expect(tts.spoken, [l10n.nfcOff]);
       expect(nfc.startCalls, 0);
     });
 
@@ -638,7 +647,7 @@ void main() {
       Get.reset();
       setUpWith(nfcState: NfcState.unsupported);
       await settle();
-      expect(tts.spoken, [RouteMessages.nfcMissing]);
+      expect(tts.spoken, [l10n.nfcMissing]);
     });
 
     test(
@@ -652,7 +661,7 @@ void main() {
         controller.didChangeAppLifecycleState(AppLifecycleState.resumed);
         await settle();
 
-        expect(lastSpoken(), RouteMessages.nfcOn);
+        expect(lastSpoken(), l10n.nfcOn);
         expect(nfc.isScanning.value, isTrue);
       },
     );
@@ -663,7 +672,7 @@ void main() {
       await settle();
       controller.didChangeAppLifecycleState(AppLifecycleState.resumed);
       await settle();
-      expect(tts.spoken, [RouteMessages.nfcMissing]);
+      expect(tts.spoken, [l10n.nfcMissing]);
     });
 
     test('uygulama öne gelince tarama yeniden başlatılır', () async {
@@ -692,7 +701,7 @@ void main() {
       await controller.toggleListening();
 
       expect(log, ['tts.stop', 'tts.speak', 'stt.listen']);
-      expect(tts.spoken, [RouteMessages.listening]);
+      expect(tts.spoken, [l10n.listening]);
       expect(haptics, [HapticCue.listening]);
       expect(stt.isListening.value, isTrue);
     });

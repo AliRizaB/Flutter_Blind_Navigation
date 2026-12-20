@@ -1,3 +1,4 @@
+import 'package:flutter_blind_navigation/l10n/l10n.dart';
 import 'package:flutter_blind_navigation/service/database_service.dart';
 
 /// Noktanın türü. Veritabanında `node_kind` sütununda [dbValue] olarak
@@ -5,22 +6,22 @@ import 'package:flutter_blind_navigation/service/database_service.dart';
 /// CHECK kısıtında da yazılıdır. **Değer eklenir veya adı değişirse CHECK'i,
 /// şema sürümünü ve geçişi (`onUpgrade`) de güncelleyin.**
 enum NodeKind {
-  room('room', 'Kapıya sırtınızı verin'),
-  entrance('entrance', 'Giriş kapısına sırtınızı verin'),
-  elevator('elevator', 'Asansör kapısına sırtınızı verin'),
-  stairs('stairs', 'Merdivene sırtınızı verin'),
+  room('room'),
+  entrance('entrance'),
+  elevator('elevator'),
+  stairs('stairs'),
 
   /// Etiketsiz ara nokta (koridor dönüşü, kapı hizası). Sesli hedef olarak
   /// seçilemez ve başlangıç olamaz.
-  waypoint('waypoint', null);
+  waypoint('waypoint');
 
   final String dbValue;
 
   /// Rotanın ilk adımında kullanıcının duruşunu tarif eden cümle. Bu
   /// duruşta kullanıcının baktığı plan yönü [NavigationNode.facingHeading].
-  final String? facingPhrase;
+  String? get facingPhrase => l10n.facing(this);
 
-  const NodeKind(this.dbValue, this.facingPhrase);
+  const NodeKind(this.dbValue);
 
   /// Kat değiştirmek için kullanılabilen türler.
   bool get isTransition => this == elevator || this == stairs;

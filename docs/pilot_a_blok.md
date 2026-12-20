@@ -94,7 +94,7 @@ Etiketsiz ara noktalar (`kind: waypoint`) koridor dönüşleri, kavşaklar ve
 yol üzerindeki kapılar içindir. Sesli hedef olarak seçilemezler ve NFC
 istemezler (zemin katta 18: P102, P103, P106–P109, P112, P113, P115–P117,
 P119–P121 kapıları, iki kavşak ve P101 / P110 köşeleri). Telefon onlara
-ulaşıldığını varsaymaz. Talimat yalnızca sırayı ve yaklaşık mesafeyi söyler.
+ulaşıldığını varsaymaz. Talimat yalnızca sırayı ve mesafeyi söyler.
 Konum yalnızca gerçek bir NFC okumasıyla doğrulanır (merdivenden sonra
 tahmini konum için bkz. kat değiştirme). 1. katta 23 ara nokta vardır
 (P201–P203, P205–P213, P215–P222 kapıları ve P201 / P210 / P211 köşeleri).
@@ -206,8 +206,8 @@ sol giriş merdiveninin önünden geçer. Orta geçit 1. katta yine yoktur.
 | 1. kat asansör ↔ merdiven | 9,50 | P222 üzerinden (önceki: 10) |
 | P204 ↔ P214 | 38,40 | sol giriş merdiveninin önünden (önceki: 36, sağ uçtan) |
 
-Sesli yönlendirmede mesafeler "yaklaşık" diye ve bir ondalıkla söylenir
-(20,75 → "yaklaşık 20,8 metre"). Bu tablo
+Sesli yönlendirmede mesafeler bir ondalıkla söylenir (20,75 → "20,8
+metre"); "yaklaşık" yalnızca adım sayısının önündedir. Bu tablo
 [test/pilot/pilot_a_blok_test.dart](../test/pilot/pilot_a_blok_test.dart)
 içinde de doğrulanır.
 
@@ -275,51 +275,51 @@ dosyasında `facing`/`heading`/`distance_meters` değerlerini düzeltin:
 **Aynı kat.** Koridor yürüyüşü, karşıya geçiş ve dönüşler ayrı adımlar olarak
 okunur. Aynı yönde devam eden ve kartı bağlı olmayan bir noktadan (ara nokta,
 kart bekleyen oda, merdiven) geçen bölümler tek adımda birleşir. 5 adımı
-(yaklaşık 3 m) geçmeyen kısa adım "tamam" beklenmeden sonrakiyle birlikte
+(3 m) geçmeyen kısa adım "tamam" beklenmeden sonrakiyle birlikte
 okunur. Örnekler (ekrandaki metin):
 
-Sağ giriş → P104 (yaklaşık 20,8 m, 3 adım):
+Sağ giriş → P104 (20,8 m, 3 adım):
 
-1. Giriş kapısına sırtınızı verin. Yaklaşık 4,5 metre düz ilerleyin. Sonraki
+1. Giriş kapısına sırtınızı verin. 4,5 metre düz ilerleyin. Sonraki
    nokta: Sağ girişin 4,5 metre ilerisi.
-2. Sağa dönün ve yaklaşık 2,5 metre ilerleyin. Sonraki nokta: P101 köşesi.
-3. Sola dönün ve yaklaşık 13,8 metre ilerleyin (P101, P102, P103 kapılarını
+2. Sağa dönün ve 2,5 metre ilerleyin. Sonraki nokta: P101 köşesi.
+3. Sola dönün ve 13,8 metre ilerleyin (P101, P102, P103 kapılarını
    geçerek). Varış noktası: P104 (Oğuzhan Arı ve Burak Arslan). Kapıdaki
    etiketi okutun.
 
-P104 → P114 (yaklaşık 21 m, 2 adım; geçitten):
+P104 → P114 (21 m, 2 adım; geçitten):
 
-1. Kapıya sırtınızı verin. Yaklaşık 6,5 metre düz ilerleyin. Sonraki nokta:
+1. Kapıya sırtınızı verin. 6,5 metre düz ilerleyin. Sonraki nokta:
    P118 (Gökçen Turan ve Ahmet Karakiraz).
-2. Sağa dönün ve yaklaşık 14,5 metre ilerleyin (P117, P116, P115 kapılarını
+2. Sağa dönün ve 14,5 metre ilerleyin (P117, P116, P115 kapılarını
    geçerek). Varış noktası: P114 (Alpaslan Kibar ve Faruk Dursun).
 
-Sağ giriş → P114 (yaklaşık 35,5 m, 3 adım):
+Sağ giriş → P114 (35,5 m, 3 adım):
 
-1. Giriş kapısına sırtınızı verin. Yaklaşık 4,5 metre düz ilerleyin.
-2. Sola dönün ve yaklaşık 3 metre ilerleyin (P122 kapısı).
-3. Sağa dönün ve yaklaşık 28 metre ilerleyin. Kapıdaki etiketi okutun.
+1. Giriş kapısına sırtınızı verin. 4,5 metre düz ilerleyin.
+2. Sola dönün ve 3 metre ilerleyin (P122 kapısı).
+3. Sağa dönün ve 28 metre ilerleyin. Kapıdaki etiketi okutun.
 
-Sol giriş → P104 (yaklaşık 32,2 m, 3 adım):
+Sol giriş → P104 (32,2 m, 3 adım):
 
-1. Giriş kapısına sırtınızı verin. Yaklaşık 4,1 metre düz ilerleyin.
-2. Sola dönün ve yaklaşık 2,5 metre ilerleyin (P110 köşesi).
-3. Sağa dönün ve yaklaşık 25,6 metre ilerleyin (P110 ve P109–P106 kapılarını
+1. Giriş kapısına sırtınızı verin. 4,1 metre düz ilerleyin.
+2. Sola dönün ve 2,5 metre ilerleyin (P110 köşesi).
+3. Sağa dönün ve 25,6 metre ilerleyin (P110 ve P109–P106 kapılarını
    geçerek). Kapıdaki etiketi okutun.
 
-P204 → P214 (1. kat, yaklaşık 38,4 m, 3 adım; sol giriş merdiveninin önünden):
+P204 → P214 (1. kat, 38,4 m, 3 adım; sol giriş merdiveninin önünden):
 
-1. Kapıya sırtınızı verin. Sağa dönün ve yaklaşık 22,1 metre ilerleyin (P205–
+1. Kapıya sırtınızı verin. Sağa dönün ve 22,1 metre ilerleyin (P205–
    P210 kapılarını geçerek P210 köşesine).
-2. Sola dönün ve yaklaşık 5,5 metre ilerleyin (sol merdivenin önünden P211
+2. Sola dönün ve 5,5 metre ilerleyin (sol merdivenin önünden P211
    kapısına).
-3. Sola dönün ve yaklaşık 10,8 metre ilerleyin. Kapıdaki etiketi okutun.
+3. Sola dönün ve 10,8 metre ilerleyin. Kapıdaki etiketi okutun.
 
-P204 → Kat 1 sağ giriş merdiveni (yaklaşık 16,3 m, 2 adım):
+P204 → Kat 1 sağ giriş merdiveni (16,3 m, 2 adım):
 
-1. Kapıya sırtınızı verin. Sola dönün ve yaklaşık 13,8 metre ilerleyin (P201
+1. Kapıya sırtınızı verin. Sola dönün ve 13,8 metre ilerleyin (P201
    köşesine).
-2. Sağa dönün ve yaklaşık 2,5 metre ilerleyin. Varış noktası: Kat 1 sağ
+2. Sağa dönün ve 2,5 metre ilerleyin. Varış noktası: Kat 1 sağ
    giriş merdiveni. Ardından merdiven talimatı okunur (kart yok).
 
 Varış, hedef kapının etiketi okununca doğrulanır. Yoldaki ya da yol dışındaki
@@ -329,12 +329,12 @@ başka bir etiket okunursa hedef korunur ve rota o noktadan yeniden hesaplanır.
 
 1. Hedef başka kattaysa uygulama yalnızca **en yakın merdiveni ve en yakın
    asansörü** sunar; adlarını okumaz: "Merdivenle mi, asansörle mi gitmek
-   istersiniz? Merdiven: yaklaşık 7 metre uzakta. Asansör: …". Kullanıcı
+   istersiniz? Merdiven: 7 metre uzakta. Asansör: …". Kullanıcı
    "merdiven" ya da "asansör" der veya iki düğmeden birine dokunur. Asansör
    kartı bağlı değilse asansör sunulmaz; merdivenler kart beklemediği için
    her zaman sunulur. Tek tür kalırsa soru sorulmadan en yakını seçilir.
    Yolculuğun başında iki kattaki toplam yürüyüş bir kez söylenir ("Toplam
-   yol yaklaşık 37,7 metre; arada merdivenle kat değiştireceksiniz."); kart
+   yol 37,7 metre; arada merdivenle kat değiştireceksiniz."); kart
    okunduğunda ya da kat değiştiğinde toplam yeniden söylenmez.
 2. **Asansör (kartlı):** rota asansör etiketine kadar okunur. Etiket okununca
    "Asansörle yukarı çıkın ve 1. kata gelin." denir ve diğer kattaki etiket

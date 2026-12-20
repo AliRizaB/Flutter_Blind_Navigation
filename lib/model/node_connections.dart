@@ -1,20 +1,25 @@
+import 'package:flutter_blind_navigation/l10n/l10n.dart';
 import 'package:flutter_blind_navigation/service/database_service.dart';
 
 enum TurnDirection {
-  left('left', 'Sola dönün', 'Sol'),
-  right('right', 'Sağa dönün', 'Sağ'),
-  forward('forward', 'Düz ilerleyin', 'İleri'),
-  backward('backward', 'Geri dönün', 'Geri'),
-  upStairs('up_stairs', 'Merdivenden yukarı çıkın', 'Merdiven Yukarı'),
-  downStairs('down_stairs', 'Merdivenden aşağı inin', 'Merdiven Aşağı'),
-  upElevator('up_elevator', 'Asansörle yukarı çıkın', 'Asansör Yukarı'),
-  downElevator('down_elevator', 'Asansörle aşağı inin', 'Asansör Aşağı');
+  left('left', 'Sol'),
+  right('right', 'Sağ'),
+  forward('forward', 'İleri'),
+  backward('backward', 'Geri'),
+  upStairs('up_stairs', 'Merdiven Yukarı'),
+  downStairs('down_stairs', 'Merdiven Aşağı'),
+  upElevator('up_elevator', 'Asansör Yukarı'),
+  downElevator('down_elevator', 'Asansör Aşağı');
 
   final String dbValue;
-  final String ttsPhrase;
+
+  /// Hata ayıklama ekranlarındaki kısa Türkçe ad.
   final String shortLabel;
 
-  const TurnDirection(this.dbValue, this.ttsPhrase, this.shortLabel);
+  const TurnDirection(this.dbValue, this.shortLabel);
+
+  /// Seçili dildeki konuşma cümlesi ("Sola dönün").
+  String get ttsPhrase => l10n.turn(this);
 
   String toDb() => dbValue;
 
@@ -33,14 +38,16 @@ enum TurnDirection {
 /// bağlantıya yazılır: A → C ile gelince sağda olan kapı, öbür uçtan
 /// gelince solda kalır.
 enum DoorSide {
-  left('left', 'solunuzdaki kapı'),
-  right('right', 'sağınızdaki kapı'),
-  front('front', 'karşınızdaki kapı');
+  left('left'),
+  right('right'),
+  front('front');
 
   final String dbValue;
-  final String phrase;
 
-  const DoorSide(this.dbValue, this.phrase);
+  const DoorSide(this.dbValue);
+
+  /// Seçili dildeki ifade ("solunuzdaki kapı").
+  String get phrase => l10n.door(this);
 
   /// Bilinmeyen veya boş değer `null` döner (kapı tarafı söylenmez).
   static DoorSide? fromDb(String? value) =>

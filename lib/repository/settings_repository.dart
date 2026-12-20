@@ -12,6 +12,15 @@ abstract class SettingKeys {
 
   /// Ana ekran düzeni (`HomeLayout.name`); geliştirici ekranından seçilir.
   static const homeLayout = 'home_layout';
+
+  /// "Adım bul" deneme kartları ve aralarındaki mesafe (metre).
+  static const calibrationStartUid = 'calibration_start_uid';
+  static const calibrationEndUid = 'calibration_end_uid';
+  static const calibrationDistance = 'calibration_distance_m';
+
+  /// Uygulama dili (`LanguageSetting.name`: system, tr, en); geliştirici
+  /// ekranından seçilir. Yoksa telefonun dili kullanılır.
+  static const language = 'app_language';
 }
 
 /// `settings` tablosu: kalıcı kullanıcı ayarları (anahtar-değer).

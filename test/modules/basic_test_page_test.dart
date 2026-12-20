@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 
+import 'package:flutter_blind_navigation/l10n/l10n.dart';
 import 'package:flutter_blind_navigation/modules/home/home_controller.dart';
 import 'package:flutter_blind_navigation/modules/test_page/basic_test_controller.dart';
 import 'package:flutter_blind_navigation/modules/test_page/basic_test_page.dart';
@@ -50,7 +51,7 @@ void main() {
     expect(find.textContaining('Talimat: -'), findsOneWidget);
 
     await tapCommand(tester, 'Neredeyim');
-    expect(tts.spoken.last, RouteMessages.whereUnknown);
+    expect(tts.spoken.last, l10n.whereUnknown);
 
     nfc.reportTag(girisUid);
     await tester.pumpAndSettle();

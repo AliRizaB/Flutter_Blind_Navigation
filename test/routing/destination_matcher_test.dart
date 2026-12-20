@@ -207,7 +207,10 @@ void main() {
 
     test('eşleştirme unvanla da çalışır (veri değişmez)', () {
       final nodes = [_node(1, "Profesör Ali Veli'nin Odası")];
-      expect(matchDestination('profesörün odası', nodes), isA<DestinationFound>());
+      expect(
+        matchDestination('profesörün odası', nodes),
+        isA<DestinationFound>(),
+      );
       expect(matchDestination('Ali Veli', nodes), isA<DestinationFound>());
     });
   });

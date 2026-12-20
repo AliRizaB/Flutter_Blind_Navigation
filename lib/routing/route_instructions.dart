@@ -1,15 +1,16 @@
+import 'package:flutter_blind_navigation/l10n/l10n.dart';
 import 'package:flutter_blind_navigation/model/navigation_node.dart';
 import 'package:flutter_blind_navigation/model/node_connections.dart';
 import 'package:flutter_blind_navigation/routing/destination_matcher.dart';
 import 'package:flutter_blind_navigation/routing/route_planner.dart';
 
-/// Metreyi Türkçe okunacak biçimde yazar: `5`, `2,5`. Ondalığa yuvarlar;
+/// Metreyi okunacak biçimde yazar: `5`, `2,5` (İngilizcede `2.5`). Ondalığa yuvarlar;
 /// küçük pay, toplamlardaki kayan nokta hatasının (13,75 → 13,7499…)
 /// yuvarlamayı değiştirmesini önler.
 String formatMeters(double meters) {
   final rounded = (meters * 10 + 1e-6).round() / 10;
   if (rounded == rounded.roundToDouble()) return rounded.toInt().toString();
-  return rounded.toStringAsFixed(1).replaceAll('.', ',');
+  return rounded.toStringAsFixed(1).replaceAll('.', l10n.decimalSeparator);
 }
 
 /// Metreyi yaklaşık adıma çevirir (en az 1 adım).
@@ -17,11 +18,14 @@ int approxSteps(double meters, double stepLengthMeters) =>
     (meters / stepLengthMeters).round().clamp(1, 1 << 30);
 
 /// "5 metre" ya da adım uzunluğu verildiyse "5 metre (yaklaşık 8 adım)".
-String formatDistance(double meters, [double? stepLengthMeters]) {
-  final m = '${formatMeters(meters)} metre';
-  if (stepLengthMeters == null || stepLengthMeters <= 0) return m;
-  return '$m (yaklaşık ${approxSteps(meters, stepLengthMeters)} adım)';
-}
+/// Metrenin önünde "yaklaşık" yoktur; yalnızca adım sayısı yaklaşıktır.
+String formatDistance(double meters, [double? stepLengthMeters]) =>
+    l10n.distance(
+      formatMeters(meters),
+      stepLengthMeters == null || stepLengthMeters <= 0
+          ? null
+          : approxSteps(meters, stepLengthMeters),
+    );
 
 /// Rotayı ekranda satır satır gösterilecek ve aynı sırayla seslendirilecek
 /// kısa Türkçe talimatlara çevirir.
@@ -46,14 +50,16 @@ List<String> buildRouteInstructions({
   assert(!route.isEmpty, 'Boş rota için talimat üretilmez.');
   final steps = route.connections;
   final lines = <String>[
-    '${shortPlaceName(destination.name)} için rota hazır. '
-        'Toplam ${formatDistance(route.totalDistanceMeters, stepLengthMeters)}.',
+    l10n.routeReady(
+      shortPlaceName(destination.name),
+      formatDistance(route.totalDistanceMeters, stepLengthMeters),
+    ),
   ];
   for (var i = 0; i < steps.length; i++) {
     final step = steps[i];
     final node = nodesById[step.destinationNodeId];
     final next = node == null
-        ? '${step.destinationNodeId} numaralı nokta'
+        ? l10n.pointNumber(step.destinationNodeId)
         : shortPlaceName(node.name);
     final isLast = i == steps.length - 1;
     final movement = _movement(
@@ -64,15 +70,15 @@ List<String> buildRouteInstructions({
     final prefix = steps.length == 1
         ? ''
         : i == 0
-        ? 'İlk önce '
+        ? l10n.firstPrefix
         : isLast
-        ? 'Son olarak '
-        : 'Sonra ';
+        ? l10n.lastPrefix
+        : l10n.thenPrefix;
     final door = isLast ? step.doorSide : null;
     lines.add(
       '$prefix${prefix.isEmpty ? movement : _lowerFirst(movement)} '
-      '${isLast ? 'Varış noktası' : 'Sonraki nokta'}: $next'
-      '${door == null ? '' : ', ${door.phrase}'}.'
+      '${isLast ? l10n.arrivalPoint(next) : l10n.nextPoint(next)}'
+      '${door == null ? '' : ', ${l10n.door(door)}'}.'
       '${step.note == null ? '' : ' ${_sentence(step.note!)}'}',
     );
   }
@@ -100,20 +106,20 @@ String _sentence(String note) {
 /// anlamsız olduğundan yalnızca [meters] kullanılır.
 String _movement(TurnDirection direction, String distance, String meters) {
   return switch (direction) {
-    TurnDirection.forward => '$distance düz ilerleyin.',
+    TurnDirection.forward => l10n.moveForward(distance),
     TurnDirection.left ||
     TurnDirection.right ||
-    TurnDirection.backward => '${direction.ttsPhrase} ve $distance ilerleyin.',
+    TurnDirection.backward => l10n.moveTurn(direction, distance),
     TurnDirection.upStairs ||
     TurnDirection.downStairs ||
     TurnDirection.upElevator ||
-    TurnDirection.downElevator => '${direction.ttsPhrase} ($meters metre).',
+    TurnDirection.downElevator => l10n.moveFloor(direction, meters),
   };
 }
 
 /// Hedefin NFC etiketi okununca ekranda gösterilecek ve seslendirilecek mesaj.
 String buildArrivalMessage(NavigationNode destination) {
-  final base = 'Hedefe ulaştınız: ${destination.name}.';
+  final base = l10n.arrivedFull(destination.name);
   final note = destination.arrivalNote?.trim() ?? '';
   if (note.isEmpty) return base;
   final sentence = RegExp(r'[.!?]$').hasMatch(note) ? note : '$note.';

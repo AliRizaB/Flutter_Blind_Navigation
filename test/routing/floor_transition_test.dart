@@ -131,8 +131,8 @@ void main() {
       expect(buildTransitionPrompt(destination, [sagMerdiven, asansor]), [
         'P204 (Sentetik Kişi) 1. katta. Merdivenle mi, asansörle mi gitmek '
             'istersiniz?',
-        'Merdiven: yaklaşık 7 metre uzakta.',
-        'Asansör: yaklaşık 12 metre uzakta.',
+        'Merdiven: 7 metre uzakta.',
+        'Asansör: 12 metre uzakta.',
         'Seçmek için "merdiven" ya da "asansör" deyin veya ekrandaki düğmeye '
             'dokunun.',
       ]);
@@ -150,18 +150,18 @@ void main() {
         transitionRouteSummary(
           destination,
           sagMerdiven,
-          'yaklaşık 7 metre',
-          tripDistance: 'yaklaşık 37,7 metre',
+          '7 metre',
+          tripDistance: '37,7 metre',
         ),
-        'P204 (Sentetik Kişi) 1. katta. Toplam yol yaklaşık 37,7 metre; '
+        'P204 (Sentetik Kişi) 1. katta. Toplam yol 37,7 metre; '
         'arada merdivenle kat değiştireceksiniz. Önce Sağ merdiven noktasına '
-        'gidin: yaklaşık 7 metre.',
+        'gidin: 7 metre.',
       );
       // Diğer kattaki yol bilinmiyorsa eski özet.
       expect(
-        transitionRouteSummary(destination, sagMerdiven, 'yaklaşık 7 metre'),
+        transitionRouteSummary(destination, sagMerdiven, '7 metre'),
         'P204 (Sentetik Kişi) 1. katta. Önce Sağ merdiven noktasına gidin: '
-        'toplam yaklaşık 7 metre.',
+        'toplam 7 metre.',
       );
     });
 

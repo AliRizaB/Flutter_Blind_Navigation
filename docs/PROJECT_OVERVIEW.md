@@ -33,7 +33,7 @@ of work, and what we suggest doing next.
    here, never again mid-trip), a short description of the step screen, the
    instruction count (*"Toplam 3 adım."*) and **only the first instruction**,
    e.g. *"1. adım: Giriş kapısına sırtınızı
-   verin. Yaklaşık 4,5 metre düz ilerleyin. Sonraki nokta: 2 numaralı giriş
+   verin. 4,5 metre düz ilerleyin. Sonraki nokta: 2 numaralı giriş
    kavşağı. Hazır olunca "tamam" deyin."*, then opens the mic. Saying
    *"tamam"* reads the next instruction and opens the mic again. The
    instruction that reaches a point with a card ends with *"Oradaki kartı
@@ -70,16 +70,16 @@ of work, and what we suggest doing next.
    or total distance.
    The screen shows every step. With plan headings (A Blok pilot) the first
    step tells the user how to stand: *"Giriş kapısına sırtınızı verin. Sola
-   dönün ve yaklaşık 7 metre ilerleyin."*
+   dönün ve 7 metre ilerleyin."*
    - **Another floor:** if the destination is on another floor, the phone
      offers only the **nearest stairs and the nearest elevator**, without
      their names: *"Merdivenle mi, asansörle mi gitmek istersiniz? Merdiven:
-     yaklaşık 7 metre uzakta. Asansör: …"*. Say *"merdiven"* or *"asansör"*,
+     7 metre uzakta. Asansör: …"*. Say *"merdiven"* or *"asansör"*,
      or tap one of the two buttons. If only one kind is usable (e.g. the
      elevator card isn't bound), the nearest one is used without asking. The
      route summary then gives the **whole trip** (both floors): *"Toplam yol
-     yaklaşık 37,7 metre; arada merdivenle kat değiştireceksiniz. Önce …
-     noktasına gidin: yaklaşık 7 metre."*
+     37,7 metre; arada merdivenle kat değiştireceksiniz. Önce …
+     noktasına gidin: 7 metre."*
      - **Elevator (has a card):** at the elevator card it says *"Asansörle
        yukarı çıkın ve 1. kata gelin…"*; the route continues when a card on
        the new floor is scanned.
@@ -110,7 +110,9 @@ of work, and what we suggest doing next.
 | *Tamam*, *Sonraki*, *Devam et* | Reads the next instruction (talimat); after the last one says there are no more |
 | *Talimat*, *Talimatı baştan söyle* | Starts the instructions again from step 1 (with the step count) |
 | *Önceki adım* | Reads the previous instruction; *Tekrar et* repeats the current one |
-| *Neredeyim?*, *Burası neresi?* | Current location, its warning, destination and next step |
+| *Neredeyim?*, *Burası neresi?* | Without a trip: current location and its warning. During a trip: the long *Kayboldum* answer (the Neredeyim buttons do the same) |
+| *Adım bul*, *Adımımı ölç* | Step-length test (v11): scan Test-1, walk straight counting steps, scan Test-2, say the count; step length = distance ÷ steps is saved |
+| *Test iptal*, *Testi bırak* | Stops a running step-length test at any point (also when asked for the step count) |
 | *Kayboldum*, *Yolumu kaybettim* | Last card read (or estimated location), current step, the two nearest carded points with walking distance, and a request to find and scan a card (v10; also a button on the step screen) |
 | *Ne kadar kaldı?* | Remaining distance in meters and footsteps |
 | *Hangi odalar var?* | Lists all registered places |
@@ -118,6 +120,10 @@ of work, and what we suggest doing next.
 | *Daha yavaş tekrar eder misin?* | Slows down **and** repeats the last announcement |
 | *Adımım 65 santim* | Sets step length for the footstep estimate (saved) |
 | *Evet* / *Hayır* | Answers the "Doğru mu?" confirmation |
+
+English commands (*where am I*, *next*, *previous*, *repeat*, *how far*,
+*I am lost*, *find my step*, *cancel test*, *yes*/*no*) are recognized in
+both languages, so switching the language never breaks a command.
 
 A sentence containing "tekrar" that also clearly names a place (*"toplantı
 odasına tekrar gitmek istiyorum"*) is treated as a destination.
@@ -261,7 +267,57 @@ stay identical to `tool/field_seed.json` (a test checks this).
 
 ---
 
-## 4. Prototype v10 updates
+## 4. Prototype v11 updates
+
+- **Trip intro no longer repeats step 1.** A floor-change trip starts with
+  *"P214 1. katta. Toplam yol 37,7 metre (yaklaşık 58 adım); arada
+  merdivenle kat değiştireceksiniz."*, then the step-screen intro, the
+  instruction count and step 1. The distance to the stairs/elevator is said
+  only in step 1. The screen summary line is unchanged.
+- **No "yaklaşık" before meters** anywhere ("7 metre (yaklaşık 11 adım)");
+  it stays only before the footstep count.
+- **Step-screen intro is full only on the first trip** after the app opens;
+  later trips say *"Adım ekranı açıldı."*.
+- **TalkBack no longer announces the screen name** when the step screen
+  opens (it overlapped with the app's own speech).
+- **New step-screen layout** (five large buttons in fixed places):
+  top row **Kapat** | **Neredeyim** (combines "Kayboldum": last card, current
+  step, nearest cards); middle **Konuş** (mic opens only when tapped) with a
+  small step-text line for a sighted helper; bottom **Önceki adım** |
+  **Sonraki adım**. TalkBack order: Sonraki, Önceki, Konuş, Neredeyim,
+  Kapat, text.
+- **"Kayboldum" wording:** *"… Durun ve en yakın NFC kartını bulup okutun;
+  kartlar kapıların yanındaki duvarlarda…"*.
+- **"Adım bul" (step-length test).** Two test cards, **Test-1** and
+  **Test-2**, a known distance apart (default **10 m**; 2/5/10/15 m in the
+  debug menu). The user says "adım bul" (or just scans Test-1), walks
+  straight counting steps, scans Test-2 and answers *"Kaç adım attınız?"*
+  (e.g. "on beş"). 10 m ÷ 15 = 67 cm is saved as the step length. Results
+  outside 30–120 cm are not saved; an unclear answer is asked once more.
+  The test cards are **not graph nodes** (they would otherwise become
+  destinations and appear in the place list): their UIDs (placeholders
+  `TEST-1`/`TEST-2`) and the distance are settings. Until real cards
+  exist, the debug menu section "Adım bul (deneme kartları)" simulates the
+  reads; "Son kartı Test-1/Test-2 yap" binds the last scanned real card.
+  Why 10 m: at 2 m (≈3 steps) one miscounted step changes the result by
+  ~30 %; at 10 m (≈15 steps) by ~7 %. *"Test iptal"* stops the test at any
+  point.
+- **"Neredeyim" is the same everywhere.** During a trip the voice command,
+  the layout C button and the step-screen button all give the long answer
+  (last card, current step, nearest cards, find-a-card request); without a
+  trip they give the short location answer.
+- **Languages: Turkish and English.** Every spoken and on-screen text lives
+  in `lib/l10n/`: `app_strings.dart` (the list of texts), `strings_tr.dart`
+  (Turkish), `strings_en.dart` (English). Code reads them through `l10n`
+  (`l10n.arrived(name)`). The app follows the phone language (Turkish if
+  the phone is Turkish, otherwise English); the debug menu's **Uygulama
+  dili** fixes it to Turkish or English (saved as the `app_language`
+  setting). TTS and STT switch language with it. Place names, stairs
+  guidance and the debug menu stay as they are (Turkish data).
+- **Shared code:** one `MicButton` for layouts B/C and the step screen, one
+  graph loader (`_graph()`), one mic-stop helper (`_stopListening`).
+
+## 5. Prototype v10 updates
 
 - **Screen stays on during a trip** (`ScreenAwake`, `wakelock_plus`): on
   Android NFC cards are read only while the screen is on. Released on
@@ -289,7 +345,7 @@ stay identical to `tool/field_seed.json` (a test checks this).
 - **iOS compatibility:** new code only uses packages that support iOS.
   Still open: NFC UID on iOS and the Info.plist usage texts (section 5).
 
-## 5. Prototype v9 updates
+## 6. Prototype v9 updates
 
 - **Step screen:** large "Önceki adım" (left half) / "Sonraki adım" (right
   half) buttons and a "Kapat" button on top; opens at trip start and is
@@ -310,7 +366,7 @@ stay identical to `tool/field_seed.json` (a test checks this).
   choices in a full-screen popup with "Vazgeç". B and C hide technical
   details (card UID, scan state) and only warn when NFC is off.
 
-## 6. Earlier updates
+## 7. Earlier updates
 
 **Build and device**
 - Fixed the Android build (removed the `kotlinOptions` block that Kotlin 2.4 rejects).

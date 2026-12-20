@@ -1,3 +1,4 @@
+import 'package:flutter_blind_navigation/l10n/l10n.dart';
 import 'package:flutter_blind_navigation/model/navigation_node.dart';
 
 final _punctuation = RegExp(r'[.,!?;:"“”]');
@@ -72,11 +73,18 @@ String normalizePlaceName(String input) {
 }
 
 /// Yer adının seslendirilen hâli: yalnızca sayıdan oluşan adlar
-/// "103 numaralı oda" olarak okunur, diğerleri olduğu gibi kalır.
+/// "103 numaralı oda" ("room 103") olarak okunur, diğerleri olduğu gibi
+/// kalır.
 String spokenPlaceName(String name) {
   final trimmed = name.trim();
-  return _digitsOnly.hasMatch(trimmed) ? '$trimmed numaralı oda' : trimmed;
+  return _digitsOnly.hasMatch(trimmed) ? l10n.roomNumber(trimmed) : trimmed;
 }
+
+/// Ad bir oda kodu mu ("104", "P104", "B 12a")? Onay sorusunda "104
+/// numaralı odaya" diye okunur.
+bool isRoomCodeName(String name) => _roomCodeName.hasMatch(name.trim());
+
+final _roomCodeName = RegExp(r'^[A-Za-zÇĞİÖŞÜçğıöşü]?\s?\d+[A-Za-z]?$');
 
 const _numberWords = {
   'sıfır': 0,
@@ -322,7 +330,7 @@ String shortPlaceName(String name) {
     people.add(words.join(' '));
   }
   if (people.isEmpty) return code;
-  return '$code (${people.join(' ve ')})';
+  return '$code (${people.join(' ${l10n.and} ')})';
 }
 
 /// Unvan karşılaştırması için küçük harf (Türkçe), nokta korunur.

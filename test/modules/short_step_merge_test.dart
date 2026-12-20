@@ -1,3 +1,4 @@
+import 'package:flutter_blind_navigation/l10n/l10n.dart';
 import 'package:flutter_blind_navigation/modules/home/home_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -82,12 +83,9 @@ void main() {
 
     test('ilk grup "tamam" ipucuyla, son grup "son adım" ile biter', () {
       final first = stepSpeech(steps, 0, meters: [2, 9, 9, 2]);
-      expect(
-        first.text,
-        '1. adım: A. 2. adım: B. ${RouteMessages.stepByStepHint}',
-      );
+      expect(first.text, '1. adım: A. 2. adım: B. ${l10n.stepByStepHint}');
       final last = stepSpeech(steps, 2, meters: [2, 9, 2, 9]);
-      expect(last.text, '3. adım: C. 4. adım: D. ${RouteMessages.lastStep}');
+      expect(last.text, '3. adım: C. 4. adım: D. ${l10n.lastStep}');
       expect(last.waitsOk, isFalse);
     });
 
@@ -99,7 +97,7 @@ void main() {
 
     test('kart noktasında durulur ve onay beklenmez', () {
       final s = stepSpeech(steps, 0, cardStep: 1, meters: [2, 2, 9, 9]);
-      expect(s.text, '1. adım: A. 2. adım: B. ${RouteMessages.continueHint}');
+      expect(s.text, '1. adım: A. 2. adım: B. ${l10n.continueHint}');
       expect(s.waitsOk, isFalse);
     });
   });

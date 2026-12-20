@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import 'package:flutter_blind_navigation/l10n/l10n.dart';
 import 'package:flutter_blind_navigation/model/navigation_node.dart';
 import 'package:flutter_blind_navigation/modules/home/home_controller.dart';
 import 'package:flutter_blind_navigation/routing/destination_matcher.dart';
@@ -32,7 +33,7 @@ class _PlacePickerPageState extends State<PlacePickerPage> {
       .selectablePlaces()
       .then((places) {
         if (mounted && places.isNotEmpty && !controller.screenReaderOn()) {
-          controller.announce(RouteMessages.pickerIntro(places.length));
+          controller.announce(l10n.pickerIntro(places.length));
         }
         return places;
       });
@@ -41,9 +42,9 @@ class _PlacePickerPageState extends State<PlacePickerPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Gidilecek yeri seçin'),
+        title: Text(l10n.pickerTitle),
         leading: IconButton(
-          tooltip: 'Geri',
+          tooltip: l10n.back,
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.of(context).pop(),
         ),
@@ -56,18 +57,18 @@ class _PlacePickerPageState extends State<PlacePickerPage> {
               future: _places,
               builder: (context, snapshot) {
                 if (snapshot.connectionState != ConnectionState.done) {
-                  return const Center(
+                  return Center(
                     child: CircularProgressIndicator(
-                      semanticsLabel: 'Yerler yükleniyor',
+                      semanticsLabel: l10n.loadingPlaces,
                     ),
                   );
                 }
                 if (snapshot.hasError) {
-                  return const _Message(RouteMessages.placesError);
+                  return _Message(l10n.placesError);
                 }
                 final places = snapshot.data!;
                 if (places.isEmpty) {
-                  return const _Message(RouteMessages.noPlaces);
+                  return _Message(l10n.noPlaces);
                 }
                 return _PlaceList(
                   places: places,
@@ -103,9 +104,7 @@ class _PlaceListState extends State<_PlaceList> {
       return;
     }
     setState(() => _armedId = place.id);
-    controller.announce(
-      RouteMessages.pickerPreview(place.name, place.floor),
-    );
+    controller.announce(l10n.pickerPreview(place.name, place.floor));
   }
 
   @override
@@ -155,7 +154,7 @@ class _PlaceListState extends State<_PlaceList> {
 }
 
 String _floorTitle(int? floor) {
-  if (floor == null) return 'Kat bilgisi olmayan yerler';
+  if (floor == null) return l10n.floorUnknownTitle;
   final name = floorName(floor);
   return name[0].toUpperCase() + name.substring(1);
 }
@@ -176,12 +175,12 @@ class _PlaceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final details = [
-      if (armed) 'Seçmek için yeniden dokunun',
-      if (isHere) 'Buradasınız',
+      if (armed) l10n.tapAgainToSelect,
+      if (isHere) l10n.youAreHere,
       if (place.isCardless)
-        'Merdiven (kart yok)'
+        l10n.stairsNoCard
       else if (place.nfcId == null)
-        'Etiketi henüz eşleştirilmedi',
+        l10n.tagNotBound,
     ];
     return ListTile(
       minTileHeight: 64,

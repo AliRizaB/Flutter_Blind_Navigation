@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 
+import 'package:flutter_blind_navigation/l10n/l10n.dart';
 import 'package:flutter_blind_navigation/modules/home/home_controller.dart';
 import 'package:flutter_blind_navigation/routing/voice_commands.dart';
 import 'package:flutter_blind_navigation/service/database_service.dart';
@@ -136,7 +137,7 @@ void main() {
     expect(text, contains('Bulunduğunuz adım: 1. adım: '));
     expect(text, contains('Oradan en yakın kartlı noktalar: '));
     expect(text, contains('metre'));
-    expect(text, endsWith(RouteMessages.lostSearch));
+    expect(text, endsWith(l10n.lostSearch));
     expect(haptics.last, HapticCue.lost);
     expect(stt.isListening.value, isFalse);
     // Rota bozulmaz: sonraki adım hâlâ okunabilir.
@@ -146,7 +147,7 @@ void main() {
   test('konum bilinmiyorsa yalnızca kart aranması istenir', () async {
     await controller.lost();
     await settle();
-    expect(tts.spoken.last, RouteMessages.lostUnknown);
+    expect(tts.spoken.last, l10n.lostUnknown);
   });
 
   test('"kayboldum" sesli komutu da çalışır', () async {
@@ -155,6 +156,28 @@ void main() {
     await say('kayboldum');
     expect(tts.spoken.last, startsWith('Son okunan kart: '));
     expect(tts.spoken.last, isNot(contains('Bulunduğunuz adım')));
+  });
+
+  test('kat değişen yolculuğun tanıtımı 1. adımı tekrarlamaz', () async {
+    await scan('Z_SAG_GIRIS');
+    await goTo('P214');
+    await say('merdiven');
+    final spoken = tts.spoken.last;
+    // Tanıtım: hedef, toplam yol, kat değiştirme şekli; sonra adım ekranı,
+    // adım sayısı ve 1. adım. İlk noktaya mesafe yalnızca 1. adımda.
+    expect(
+      spoken,
+      startsWith(
+        'P214 1. katta. Toplam yol 37,7 metre (yaklaşık 58 adım); '
+        'arada merdivenle kat değiştireceksiniz. '
+        '${l10n.stepPanelIntro} ${l10n.stepCount(2)} '
+        '1. adım: ',
+      ),
+    );
+    expect(spoken, isNot(contains('Önce ')));
+    expect('7 metre (yaklaşık 11 adım)'.allMatches(spoken).length, 1);
+    // Ekrandaki özet satırı tam kalır.
+    expect(controller.routeLines.first, contains('Önce Zemin kat sağ giriş'));
   });
 
   test('komut ayrıştırma', () {

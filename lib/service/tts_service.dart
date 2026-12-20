@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_blind_navigation/l10n/l10n.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:get/get.dart';
 
@@ -28,7 +29,7 @@ class TtsService extends GetxService {
   double get rate => _rate;
 
   Future<TtsService> init() async {
-    await _flutterTts.setLanguage("tr-TR");
+    await setLanguage(L10n.language);
 
     await _flutterTts.setSpeechRate(_rate);
     await _flutterTts.setVolume(1.0);
@@ -39,6 +40,11 @@ class TtsService extends GetxService {
 
     attachHandlers();
     return this;
+  }
+
+  /// Konuşma dilini değiştirir (geliştirici menüsündeki dil seçimi).
+  Future<void> setLanguage(AppLanguage language) async {
+    await _flutterTts.setLanguage(language.ttsLocale);
   }
 
   /// Konuşmanın başlama/bitiş bildirimlerini dinler.

@@ -56,7 +56,7 @@ iki yönlü bir koridor için iki ayrı satır yazın veya (`heading` ile)
 | `from`, `to` | Dosyadaki nokta anahtarları. Bir nokta kendisine bağlanamaz. |
 | `distance_meters` | Metre, 0'dan büyük sayı (tırnaksız): `12.5`. |
 | `direction` | `from` noktasında yapılacak sabit hareket: `forward`, `left`, `right`, `backward`, `up_stairs`, `down_stairs`, `up_elevator`, `down_elevator`. |
-| `heading` | `direction` yerine: bağlantı boyunca yürüme yönü, plan derecesi (0 planın üstü, 90 sağı, 180 altı, 270 solu). Sağ/sol, ardışık yönlerden yürüyüş yönüne göre hesaplanır ve "yaklaşık" metre ile okunur. Bir dosyada ya hep `heading` ya hep `direction` kullanılır. |
+| `heading` | `direction` yerine: bağlantı boyunca yürüme yönü, plan derecesi (0 planın üstü, 90 sağı, 180 altı, 270 solu). Sağ/sol, ardışık yönlerden yürüyüş yönüne göre hesaplanır ve metreyle okunur. Bir dosyada ya hep `heading` ya hep `direction` kullanılır. |
 | `two_way` | Yalnızca `heading` ile: ters yönü (yön + 180°) de oluşturur. |
 | `door_side` | İsteğe bağlı: `to` noktasına bu yoldan varınca kapının tarafı: `left`, `right`, `front`. Varışta söylenir ("sağınızdaki kapı"). `two_way` ile yalnızca yazılan yöne uygulanır. |
 | `note` | İsteğe bağlı: bu adımda okunan uyarı ("Dikkat: eşik var"). `two_way` ile iki yöne de uygulanır. |
