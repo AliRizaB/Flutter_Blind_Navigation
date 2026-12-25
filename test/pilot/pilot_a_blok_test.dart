@@ -425,11 +425,10 @@ void main() {
     expect(guided('P204', 'P214'), [
       'P214 için rota hazır. Toplam 38,4 metre.',
       '1. Kapıya sırtınızı verin. Sağa dönün ve 22,1 metre '
-          'ilerleyin. Sonraki nokta: Kat 1 P210 köşesi.',
+          'ilerleyin.',
       // Kartsız sol merdivenden düz geçiş tek adım (kart okutulacak yer
       // değil).
-      '2. Sola dönün ve 5,5 metre ilerleyin. Sonraki nokta: P211 '
-          'kapısı.',
+      '2. Sola dönün ve 5,5 metre ilerleyin.',
       '3. Sola dönün ve 10,8 metre ilerleyin. Varış noktası: P214. '
           'Kapıdaki etiketi okutun.',
     ]);
@@ -437,7 +436,7 @@ void main() {
     expect(guided('P204', 'K1_SAG_ORTA_MERDIVEN'), [
       'K1_SAG_ORTA_MERDIVEN için rota hazır. Toplam 16,3 metre.',
       '1. Kapıya sırtınızı verin. Sola dönün ve 13,8 metre '
-          'ilerleyin. Sonraki nokta: Kat 1 P201 köşesi.',
+          'ilerleyin.',
       // Merdivende kart yok: varışta kart istenmez, merdiven talimatı
       // (iniş) okunur.
       '2. Sağa dönün ve 2,5 metre ilerleyin. Varış noktası: Kat 1 '
@@ -515,10 +514,8 @@ void main() {
   test('Sağ giriş → P104: düz, sağa ve sola dönüş ayrı adımlar', () {
     expect(guided('Z_SAG_GIRIS', 'P104'), [
       'P104 için rota hazır. Toplam 20,8 metre.',
-      '1. Giriş kapısına sırtınızı verin. 4,5 metre düz ilerleyin. '
-          'Sonraki nokta: Sağ girişin 4,5 metre ilerisi.',
-      '2. Sağa dönün ve 2,5 metre ilerleyin. '
-          'Sonraki nokta: P101 köşesi.',
+      '1. Giriş kapısına sırtınızı verin. 4,5 metre düz ilerleyin.',
+      '2. Sağa dönün ve 2,5 metre ilerleyin.',
       // P101 artık oda ama kartı bağlı değil: düz yürüyüşü bölmez.
       '3. Sola dönün ve 13,8 metre ilerleyin. Varış noktası: P104 '
           '(Oğuzhan Arı ve Burak Arslan). Kapıdaki etiketi okutun.',
@@ -548,8 +545,7 @@ void main() {
       'tek adım', () {
     expect(guided('Z_SAG_GIRIS', 'P114'), [
       'P114 için rota hazır. Toplam 35,5 metre.',
-      '1. Giriş kapısına sırtınızı verin. 4,5 metre düz ilerleyin. '
-          'Sonraki nokta: Sağ girişin 4,5 metre ilerisi.',
+      '1. Giriş kapısına sırtınızı verin. 4,5 metre düz ilerleyin.',
       '2. Sola dönün ve 3 metre ilerleyin. Sonraki nokta: P122 '
           '(Mustafa Koç).',
       // P122 ve P118 kartsız: alt koridor tek adım.
@@ -563,17 +559,14 @@ void main() {
     // köşesinden doğuya sağ. P110 ve P109–P106 kapıları tek adımda.
     expect(guided('Z_SOL_GIRIS', 'P104'), [
       'P104 için rota hazır. Toplam 32,2 metre.',
-      '1. Giriş kapısına sırtınızı verin. 4,1 metre düz ilerleyin. '
-          'Sonraki nokta: Sol girişin 4,1 metre ilerisi.',
-      '2. Sola dönün ve 2,5 metre ilerleyin. Sonraki nokta: P110 '
-          'köşesi.',
+      '1. Giriş kapısına sırtınızı verin. 4,1 metre düz ilerleyin.',
+      '2. Sola dönün ve 2,5 metre ilerleyin.',
       '3. Sağa dönün ve 25,6 metre ilerleyin. Varış noktası: P104 '
           '(Oğuzhan Arı ve Burak Arslan). Kapıdaki etiketi okutun.',
     ]);
     expect(guided('Z_SOL_GIRIS', 'P114'), [
       'P114 için rota hazır. Toplam 17,9 metre.',
-      '1. Giriş kapısına sırtınızı verin. 4,1 metre düz ilerleyin. '
-          'Sonraki nokta: Sol girişin 4,1 metre ilerisi.',
+      '1. Giriş kapısına sırtınızı verin. 4,1 metre düz ilerleyin.',
       '2. Sağa dönün ve 3 metre ilerleyin. Sonraki nokta: P111 '
           '(Emre Erol ve Emrullah Tan).',
       '3. Sola dönün ve 10,8 metre ilerleyin. Varış noktası: P114 '

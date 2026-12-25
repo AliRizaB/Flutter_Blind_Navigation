@@ -2,8 +2,8 @@ import 'package:flutter_blind_navigation/l10n/l10n.dart';
 import 'package:flutter_blind_navigation/modules/home/home_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Kısa talimatların (≤ 5 adım) onay beklenmeden sonrakiyle birlikte
-/// okunması.
+/// Kısa talimatların (≤ 5 adım) sonrakiyle tek adımda birleşmesi ve adım
+/// okunuşu.
 void main() {
   const len = HomeController.defaultStepLength; // 0,65 m
 
@@ -53,52 +53,75 @@ void main() {
       expect(stepGroupEnd(3, 2, meters: [9, 2, 0], standalone: {1, 2}), 2);
     });
 
-    test('"önceki" ayrı talimatları ayrı grup sayar', () {
-      // Gruplar: [0], [1], [2]
-      expect(
-        previousStepGroupStart(3, 2, meters: [9, 2, 0], standalone: {2}),
-        1,
-      );
-    });
   });
 
-  group('previousStepGroupStart', () {
-    test('bir önceki grubun ilk talimatına döner', () {
-      // Gruplar: [0], [1, 2], [3]
-      const m = [9.0, 2.0, 9.0, 9.0];
-      expect(previousStepGroupStart(4, 3, meters: m), 1);
-      expect(previousStepGroupStart(4, 1, meters: m), 0);
+  // v12: kısa talimatlar rota kurulurken tek adımda birleşir; adım ekranında
+  // bir "Sonraki" basışı her zaman bir adımdır.
+  group('mergeShortSteps', () {
+    test('kısa talimat sonrakiyle tek adım olur; sayılar yeniden sıralanır', () {
+      final m = mergeShortSteps(
+        ['1. A.', '2. B.', '3. C.', '4. D.'],
+        meters: [9, 2, 9, 9],
+        cardStep: 2,
+      );
+      expect(m.lines, ['A.', 'B. C.', 'D.']);
+      expect(m.meters, [9, 11, 9]);
+      expect(m.cardStep, 1);
+    });
+
+    test('asansör/merdiven adımları hiçbir adımla birleşmez', () {
+      final m = mergeShortSteps(
+        ['A.', 'B.', 'Asansöre binin.', 'İnin.'],
+        meters: [9, 2, 0, 0],
+        standalone: {1, 2, 3},
+      );
+      expect(m.lines, ['A.', 'B.', 'Asansöre binin.', 'İnin.']);
+      expect(m.standalone, {1, 2, 3});
+    });
+
+    test('sınır 0 ise birleştirme kapalıdır', () {
+      final m = mergeShortSteps(
+        ['A.', 'B.', 'C.'],
+        meters: [2, 2, 2],
+        maxShortSteps: 0,
+      );
+      expect(m.lines, hasLength(3));
     });
   });
 
   group('stepSpeech', () {
-    const steps = ['1. A.', '2. B.', '3. C.', '4. D.'];
+    const steps = ['1. A.', '2. B.', '3. C.'];
 
-    test('kısa talimat sonrakiyle birlikte okunur ve onay beklenir', () {
-      final s = stepSpeech(steps, 1, meters: [9, 2, 9, 9]);
-      expect(s.text, '2. adım: B. 3. adım: C.');
-      expect(s.end, 2);
+    test('adım numarasız okunur; ilk adım "tamam" ipucuyla biter', () {
+      final s = stepSpeech(steps, 0);
+      expect(s.text, 'A. ${l10n.stepByStepHint}');
       expect(s.waitsOk, isTrue);
     });
 
-    test('ilk grup "tamam" ipucuyla, son grup "son adım" ile biter', () {
-      final first = stepSpeech(steps, 0, meters: [2, 9, 9, 2]);
-      expect(first.text, '1. adım: A. 2. adım: B. ${l10n.stepByStepHint}');
-      final last = stepSpeech(steps, 2, meters: [2, 9, 2, 9]);
-      expect(last.text, '3. adım: C. 4. adım: D. ${l10n.lastStep}');
+    test('son adımda "son adım" denmez; kat değiştirmede son söz eklenir', () {
+      final last = stepSpeech(steps, 2);
+      expect(last.text, 'C.');
       expect(last.waitsOk, isFalse);
+      final stairs = stepSpeech(steps, 2, finalPrompt: 'Sonraki adıma geçin.');
+      expect(stairs.text, 'C. Sonraki adıma geçin.');
+      expect(stairs.waitsOk, isTrue);
     });
 
     test('adım ekranı açıkken "tamam" ipucu okunmaz', () {
-      final first = stepSpeech(steps, 0, meters: [2, 9, 9, 2], panel: true);
-      expect(first.text, '1. adım: A. 2. adım: B.');
+      final first = stepSpeech(steps, 0, panel: true);
+      expect(first.text, 'A.');
       expect(first.waitsOk, isTrue, reason: 'düğmeyle ilerlenir');
     });
 
-    test('kart noktasında durulur ve onay beklenmez', () {
-      final s = stepSpeech(steps, 0, cardStep: 1, meters: [2, 2, 9, 9]);
-      expect(s.text, '1. adım: A. 2. adım: B. ${l10n.continueHint}');
+    test('kart noktasında kart istenir ve onay beklenmez', () {
+      final s = stepSpeech(steps, 1, cardStep: 1);
+      expect(s.text, 'B. ${l10n.continueHint}');
       expect(s.waitsOk, isFalse);
+    });
+
+    test('tek adımlı rotada adım ekranında ipucu okunmaz', () {
+      expect(stepSpeech(['1. A.'], 0, panel: true).text, 'A.');
+      expect(stepSpeech(['1. A.'], 0).text, 'A. ${l10n.repeatHint}');
     });
   });
 }

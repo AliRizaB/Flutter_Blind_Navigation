@@ -25,32 +25,32 @@ of work, and what we suggest doing next.
    also double-tap anywhere on the screen. The phone says *"Dinliyorum."*,
    vibrates, and listens. Natural sentences work: *"Ali Veli'nin odasına gitmek
    istiyorum"*, *"Toplantı odasına nasıl giderim?"*, *"yüz üç"*.
-4. **Confirm if needed.** If only part of a name was recognized, the phone asks
-   *"Hedef: Toplantı Odası 1. Doğru mu? Evet veya hayır deyin."* and opens the
-   mic by itself for the answer. If the full name was said, it doesn't ask.
+4. **Confirm.** The phone asks *"Toplantı Odası 1 hedefine gidelim mi? Evet
+   ya da hayır deyin."* and opens the mic by itself for the answer. A
+   destination picked from the list is not confirmed.
 5. **Follow the instructions one at a time.** The trip starts like the
    *"Talimat"* command: the summary with the **total distance** (said only
    here, never again mid-trip), a short description of the step screen, the
-   instruction count (*"Toplam 3 adım."*) and **only the first instruction**,
-   e.g. *"1. adım: Giriş kapısına sırtınızı
-   verin. 4,5 metre düz ilerleyin. Sonraki nokta: 2 numaralı giriş
-   kavşağı. Hazır olunca "tamam" deyin."*, then opens the mic. Saying
+   instruction count (*"Toplam 2 adım."*) and **only the first instruction**,
+   without its number (v12), e.g. *"Giriş kapısına sırtınızı verin. 4,5
+   metre (yaklaşık 7 adım) düz ilerleyin. Hazır olunca "tamam" deyin."*,
+   then opens the mic. Saying
    *"tamam"* reads the next instruction and opens the mic again. The
    instruction that reaches a point with a card ends with *"Oradaki kartı
-   okutunca devam edeceğim."* and the mic stays closed; the route continues
-   when that card is scanned. The last instruction ends with *"Bu son adım."*
+   okutun."* and the mic stays closed; the route continues when that card
+   is scanned. After the last step, "Sonraki" says *"Başka adım yok."*
    If the mic hears nothing, the phone says *"Sizi duyamadım. Hazır olunca
    mikrofona dokunup "tamam" deyin."* A one-instruction route is read
    without numbering.
    **Short instructions are merged.** An instruction of 5 steps or fewer
    (`shortStepMaxSteps`; about 3,3 m with the default 65 cm step, same
    rounding as the spoken "yaklaşık N adım") is read together with the next
-   one, without waiting for "tamam". Short ones chain until a longer one.
-   Merging never passes the instruction that reaches a card, and the last
-   instruction ends the group. "Tekrar et" repeats the whole group;
-   "önceki" goes back to the previous group. The instruction that reaches an
-   elevator or stairs, and the stairs instruction itself, are **never
-   merged**: each is read on its own and waits for "tamam" (or the card).
+   one when the route is built (v12), forming a single numbered step.
+   Short ones chain until a longer one. Merging never passes the instruction
+   that reaches a card. "Tekrar et" repeats the current step; "önceki" goes
+   back one step. The instruction that reaches an
+   elevator or stairs, and the elevator/stairs steps themselves, are **never
+   merged**: each is read on its own and waits for "tamam".
    **Step screen (v9).** When a trip starts, a screen covering almost the
    whole display opens: the **right half is "Sonraki adım"** (same as saying
    "tamam"), the **left half is "Önceki adım"**, and a wide **"Kapat"** button
@@ -59,8 +59,8 @@ of work, and what we suggest doing next.
    **does not ask for "tamam" and never opens the mic by itself** after a
    step (so it cannot hear its own voice); the mic opens only when the user
    taps it, and questions (Evet/Hayır, Merdiven/Asansör) still open it. At
-   the stairs it says *"Sonraki adımda merdiven talimatı var."* and *"…
-   gelince sonraki adıma geçin."* instead of "tamam deyin". With the screen
+   the stairs/elevator it says *"… gelince sonraki adıma geçin."* /
+   *"İnince sonraki adıma geçin."* instead of "tamam deyin". With the screen
    closed, the voice flow ("tamam" + automatic mic) works as before. Every button has a TalkBack
    label and hint. Closing it keeps the trip and voice commands running; it
    does not reopen by itself on the next card, and an "Adım ekranı" button
@@ -80,12 +80,15 @@ of work, and what we suggest doing next.
      route summary then gives the **whole trip** (both floors): *"Toplam yol
      37,7 metre; arada merdivenle kat değiştireceksiniz. Önce …
      noktasına gidin: 7 metre."*
-     - **Elevator (has a card):** at the elevator card it says *"Asansörle
-       yukarı çıkın ve 1. kata gelin…"*; the route continues when a card on
-       the new floor is scanned.
+     - **Elevator (v12, like the stairs):** after the walk to the
+       elevator come two steps, *"Asansörü çağırın, binin ve 1. kat
+       düğmesine basın."* and *"Asansör 1. katta durup kapı açılınca inin.
+       İnince sonraki adıma geçin."*; "Sonraki" then continues from the
+       elevator on the new floor (estimated location). Its card is
+       optional.
      - **Stairs (no card, by design):** the route leads to the stairs by
-       distance; that step ends with *"Merdivenin başına gelince "tamam"
-       deyin…"*. After "tamam" the stairs' own instruction is a **separate
+       distance; that step ends with *"Varınca "tamam" deyin."* (nothing
+       with the step screen open). After "tamam" the stairs' own instruction is a **separate
        step** (*"Önünüzde 10 basamak var. Çıktıktan sonra sağa dönüp 1 adım
        ilerleyin…"*) ending with *"Merdiveni bitirip 1. kata gelince "tamam"
        deyin."*; the mic opens. On *"tamam"* the user is taken to be at the
@@ -267,7 +270,73 @@ stay identical to `tool/field_seed.json` (a test checks this).
 
 ---
 
-## 4. Prototype v11 updates
+## 4. Prototype v12 updates
+
+Changes from the field test feedback.
+
+- **Shorter speech.**
+  - Step numbers are not spoken ("1. adım: …" is gone); the number stays
+    on screen ("2. adım / 5").
+  - "Bu son adım" is dropped; the end of the route is *"Başka adım yok."*
+  - The card hint is *"Oradaki kartı okutun."*
+  - The step-screen intro is shorter.
+  - The confirmation is *"P104 (…) gidelim mi? Evet ya da hayır deyin."*
+  - The choice prompt ends with *"Seçmek için "merdiven" ya da "asansör"
+    deyin."*
+  - Untagged waypoints are no longer named ("Sonraki nokta: P101 köşesi"
+    is dropped); a next point is named only when it is a real place.
+  - The "Tekrar et" hint stays on screen but is not spoken.
+  - "Tüm yolu söyle" reads the steps without numbers.
+- **Short steps are merged when the route is built**, not while reading.
+  An instruction of 5 footsteps or fewer joins the next one into **one
+  numbered step**, so the screen count matches what is spoken ("Toplam 2
+  adım"). Plan-guided steps are numbered on screen; plain routes keep their
+  "İlk önce / Son olarak" wording without numbers.
+- **The elevator works like the stairs.** The route leads to the elevator,
+  then gives two separate steps:
+  1. *"Asansörü çağırın, binin ve 1. kat düğmesine basın."*
+  2. *"Asansör 1. katta durup kapı açılınca inin. İnince sonraki adıma
+     geçin."*
+
+  Pressing **Sonraki adım** (or "tamam") after getting out moves the user
+  to the elevator on the new floor as an **estimated** location (*"Asansörle
+  1. kata geldiniz."*), and the route continues; the next card confirms it.
+  The step that reaches the elevator and both elevator steps are **never
+  merged** with short steps. Scanning the elevator card is optional: it
+  confirms the location and starts again from the "call the elevator" step.
+  A card on the new floor still re-routes from there.
+- **After choosing stairs or elevator, the steps start right away.** The
+  question already said the distances, so the trip intro (destination, total
+  distance) is not repeated; the phone says the step-screen intro, the step
+  count and step 1. If only one kind is usable (no question), the intro is
+  still said.
+- **"Tekrar et" during a trip repeats only the current step**, not the whole
+  first announcement.
+- **Destination matching.**
+  - Elevators and stairs are candidates only when the sentence says
+    "asansör"/"merdiven" (or "elevator"/"stairs"): *"sağ girişe"* no
+    longer offers "Zemin kat sağ giriş merdiveni" or the elevator.
+  - On a tie, the place whose name was said in full wins ("sağ girişe" →
+    "Sağ giriş", 2 of 2 words).
+- **Pick the location from a list.** The destination list starts with
+  **"Konumumu listeden seç"**. It lists places with a bound card. The chosen
+  place becomes an **estimated** location (*"Konumunuz: … İlk okuttuğunuz
+  kart konumu doğrular."*), and a running trip re-routes from it. If a
+  destination is picked from the list before any card is read, the location
+  list opens next (*"Önce bulunduğunuz yeri seçin."*).
+- **Screen description is a debug option** (**Ekran tanıtımı**, saved as
+  the `screen_description` setting):
+  - **Normal** (default): the full step-screen intro on the first trip,
+    then *"Adım ekranı açıldı."*; the lists explain how to pick.
+  - **Kısa**: always one sentence: *"Adım ekranı açıldı."*, *"Hedef
+    listesi, N yer."*, *"Konum listesi, N kartlı yer."*
+  - **Tanıtma**: no description; a trip starts with the step count and
+    step 1, and the lists open silently.
+- Waiting for the new map: room-name and map fixes (feedback 5 and 7) come
+  with the new map and its UIDs. TalkBack reading (feedback 9) needs a phone
+  test.
+
+## 5. Prototype v11 updates
 
 - **Trip intro no longer repeats step 1.** A floor-change trip starts with
   *"P214 1. katta. Toplam yol 37,7 metre (yaklaşık 58 adım); arada
@@ -317,7 +386,7 @@ stay identical to `tool/field_seed.json` (a test checks this).
 - **Shared code:** one `MicButton` for layouts B/C and the step screen, one
   graph loader (`_graph()`), one mic-stop helper (`_stopListening`).
 
-## 5. Prototype v10 updates
+## 6. Prototype v10 updates
 
 - **Screen stays on during a trip** (`ScreenAwake`, `wakelock_plus`): on
   Android NFC cards are read only while the screen is on. Released on
@@ -345,7 +414,7 @@ stay identical to `tool/field_seed.json` (a test checks this).
 - **iOS compatibility:** new code only uses packages that support iOS.
   Still open: NFC UID on iOS and the Info.plist usage texts (section 5).
 
-## 6. Prototype v9 updates
+## 7. Prototype v9 updates
 
 - **Step screen:** large "Önceki adım" (left half) / "Sonraki adım" (right
   half) buttons and a "Kapat" button on top; opens at trip start and is
@@ -366,7 +435,7 @@ stay identical to `tool/field_seed.json` (a test checks this).
   choices in a full-screen popup with "Vazgeç". B and C hide technical
   details (card UID, scan state) and only warn when NFC is off.
 
-## 7. Earlier updates
+## 8. Earlier updates
 
 **Build and device**
 - Fixed the Android build (removed the `kotlinOptions` block that Kotlin 2.4 rejects).
@@ -405,7 +474,7 @@ stay identical to `tool/field_seed.json` (a test checks this).
 
 ---
 
-## 5. Known limitations
+## 9. Known limitations
 
 - **Turns ignore which way the user faces.** Each path has one fixed
   instruction, so a C → B → A route says "geri dönün" twice. See the compass
@@ -420,7 +489,7 @@ stay identical to `tool/field_seed.json` (a test checks this).
 
 ---
 
-## 6. Suggested next steps
+## 10. Suggested next steps
 
 In priority order:
 

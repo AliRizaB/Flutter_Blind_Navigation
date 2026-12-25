@@ -34,7 +34,8 @@ final _kutuphaneSpoken = [
   _kutuphaneLines[0],
   l10n.stepPanelIntro,
   l10n.stepCount(2),
-  '1. adım: ${_kutuphaneLines[1]}',
+  // v12: adım numarası okunmaz.
+  _kutuphaneLines[1],
   l10n.continueHint,
 ].join(' ');
 
@@ -130,8 +131,9 @@ void main() {
         tts.spoken.clear();
       }
 
-      final step1 = '1. adım: ${_kutuphaneLines[1]} ${l10n.continueHint}';
-      final step2 = '2. adım: ${_kutuphaneLines[2]} ${l10n.lastStep}';
+      // v12: numara ve "Bu son adım" okunmaz.
+      final step1 = '${_kutuphaneLines[1]} ${l10n.continueHint}';
+      final step2 = _kutuphaneLines[2];
 
       test('kart noktasında "tamam" beklenmez, mikrofon açılmaz', () async {
         await scanTag(girisUid);
@@ -155,8 +157,9 @@ void main() {
 
       test('"tekrar et" o anki adımı, "önceki" bir öncekini okur', () async {
         await routeToKutuphane();
+        // v12: yolculukta yalnızca bulunulan adım tekrar okunur.
         await say('tekrar et');
-        expect(tts.spoken.last, _kutuphaneSpoken, reason: 'ilk anons');
+        expect(tts.spoken.last, step1);
 
         await say('sonraki adım');
         await say('tekrar et');
@@ -179,10 +182,18 @@ void main() {
         await say('tamam');
         nfc.reportTag(koridorUid);
         await settle();
-        final announced = tts.spoken.last;
+        expect(
+          tts.spoken.last,
+          startsWith('Konumunuz: Koridor A. ${l10n.onRoute}'),
+        );
 
+        // Yeni rotanın 1. adımı (tek adım: kalan yol).
         await say('tekrar et');
-        expect(tts.spoken.last, announced);
+        expect(
+          tts.spoken.last,
+          'Sağa dönün ve 7,5 metre (yaklaşık 12 adım) ilerleyin. '
+          'Varış noktası: Kütüphane.',
+        );
       });
     });
 

@@ -197,7 +197,7 @@ void main() {
     await controller.whereAmI();
     await settle();
     expect(tts.spoken.last, startsWith('Son okunan kart:'));
-    expect(tts.spoken.last, contains('Bulunduğunuz adım: 1. adım'));
+    expect(tts.spoken.last, contains('Bulunduğunuz adım: Giriş kapısına'));
     expect(tts.spoken.last, endsWith(l10n.lostSearch));
   });
 

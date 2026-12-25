@@ -38,13 +38,19 @@ String _spokenMulti(List<String> lines) => [
   lines[0],
   l10n.stepPanelIntro,
   l10n.stepCount(lines.length - 2),
-  '1. adım: ${lines[1]}',
+  // v12: adım numarası okunmaz.
+  lines[1],
   l10n.continueHint,
 ].join(' ');
 
-/// Tek talimatlı rota: talimat sayısı söylenmez.
+/// v12: yolculukta "Tekrar et" yalnızca bulunulan adımı okur.
+String _currentStep(List<String> lines) =>
+    '${lines[1]} ${l10n.continueHint}';
+
+/// Tek talimatlı rota: talimat sayısı söylenmez. v12: "Tekrar et" ipucu
+/// ekranda kalır, okunmaz.
 String _spokenSingle(List<String> lines) =>
-    [lines[0], l10n.stepPanelIntro, ...lines.skip(1)].join(' ');
+    [lines[0], l10n.stepPanelIntro, lines[1]].join(' ');
 
 /// Gerçek kartlarla uçtan uca akış: kart okut → hedefi söyle → (kısmi
 /// eşleşmede onayla) → rota seslendirilir → yolda kart okut → yeniden
@@ -248,8 +254,7 @@ void main() {
       expect(controller.destination.value, isNull);
       expect(
         lastSpoken(),
-        'Toplantı Odası 1 hedefine gitmek istiyorsunuz, değil mi? Evet veya '
-        'hayır deyin.',
+        'Toplantı Odası 1 hedefine gidelim mi? Evet ya da hayır deyin.',
       );
       expect(controller.routeLines, [lastSpoken()]);
 
@@ -263,8 +268,7 @@ void main() {
       await say('yüz üç');
       expect(
         lastSpoken(),
-        '103 numaralı odaya gitmek istiyorsunuz, değil mi? Evet veya hayır '
-        'deyin.',
+        '103 numaralı odaya gidelim mi? Evet ya da hayır deyin.',
       );
       await say('hayır');
       expect(controller.destination.value, isNull);
@@ -281,8 +285,7 @@ void main() {
       expect(controller.destination.value, isNull);
       expect(
         lastSpoken(),
-        'Toplantı Odası 1 hedefine gitmek istiyorsunuz, değil mi? Evet veya '
-        'hayır deyin.',
+        'Toplantı Odası 1 hedefine gidelim mi? Evet ya da hayır deyin.',
       );
       // Soru bittikten sonra dinleme başlar.
       expect(log.sublist(log.length - 2), ['tts.speak', 'stt.listen']);
@@ -326,7 +329,9 @@ void main() {
   });
 
   group('"Tekrar et"', () {
-    test('son anonsu aynen yeniden okur, rotayı değiştirmez', () async {
+    // v12: yolculukta yalnızca bulunulan adım tekrar okunur (önceden son
+    // anonsun tamamı: özet, tanıtım, adım sayısı).
+    test('bulunulan adımı yeniden okur, rotayı değiştirmez', () async {
       await scan(cardAUid);
       await sayAndConfirm('103');
       final route = controller.routeLines.toList();
@@ -337,7 +342,7 @@ void main() {
       expect(controller.destination.value?.id, roomCId);
       expect(tts.spoken.sublist(tts.spoken.length - 2), [
         _spokenMulti(_aToC),
-        _spokenMulti(_aToC),
+        _currentStep(_aToC),
       ]);
     });
 
@@ -345,7 +350,7 @@ void main() {
       await scan(cardAUid);
       await sayAndConfirm('103');
       await say('anlamadım bir daha tekrar eder misin');
-      expect(lastSpoken(), _spokenMulti(_aToC));
+      expect(lastSpoken(), _currentStep(_aToC));
     });
 
     test('"tekrar" içeren cümle yer adı söylüyorsa o hedefe gider', () async {
@@ -376,9 +381,10 @@ void main() {
             'Varış noktası: 103 numaralı oda, sağınızdaki kapı.',
         l10n.repeatHint,
       ]);
-      // Seste özet satırı yok: konum + sıradaki talimat.
+      // Seste özet satırı yok: konum + sıradaki talimat (v12: "Tekrar et"
+      // ipucu okunmaz).
       final lines = controller.routeLines;
-      expect(lastSpoken(), [lines[0], lines[2], lines[3]].join(' '));
+      expect(lastSpoken(), [lines[0], lines[2]].join(' '));
     });
 
     test('hedef kart: varış ve kapı tarafı bildirilir, tarif biter', () async {
@@ -468,7 +474,7 @@ void main() {
         lastSpoken(),
         startsWith(
           "Son okunan kart: Ali Veli'nin Odası. Hedef: 103 numaralı oda. "
-          'Bulunduğunuz adım: 1. adım: ${_aToC[1]}',
+          'Bulunduğunuz adım: ${_aToC[1]}',
         ),
       );
       expect(lastSpoken(), endsWith(l10n.lostSearch));
@@ -530,24 +536,21 @@ void main() {
         '(telefonda duyulan)', () async {
       await scan(cardAUid);
       await sayAndConfirm('103');
-      final route = lastSpoken();
-
       await say('daha yavaş tekrar eder misin');
 
       expect(tts.rate, closeTo(0.4, 1e-9));
-      expect(lastSpoken(), route);
+      expect(lastSpoken(), _currentStep(_aToC));
     });
 
     test('hız değiştikten sonra "Tekrar et" yine yolu okur (telefonda '
         'görülen)', () async {
       await scan(cardAUid);
       await sayAndConfirm('103');
-      final route = lastSpoken();
       await say('Daha yavaş konuş');
       expect(lastSpoken(), 'Daha yavaş konuşuyorum.');
 
       await say('tekrar et');
-      expect(lastSpoken(), route);
+      expect(lastSpoken(), _currentStep(_aToC));
     });
 
     test('rota yokken "Tekrar et" son söyleneni okur', () async {

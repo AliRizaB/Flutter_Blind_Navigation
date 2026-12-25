@@ -60,25 +60,30 @@ void main() {
       );
     });
 
-    test('kat değiştirme talimatı merdiven talimatını kullanır; hedef kısa '
-        'adla okunur', () {
-      final withGuidance = buildFloorChangeInstructions(
-        destination,
-        _option(
-          _stairs(1, 0, guidance: 'Önünüzde 10 basamak var.'),
-          _stairs(2, 1),
+    test('kat değiştirme adımları: merdiven tek adım, asansör iki adım', () {
+      expect(
+        transitionSteps(
+          _option(
+            _stairs(1, 0, guidance: 'Önünüzde 10 basamak var.'),
+            _stairs(2, 1),
+          ),
         ),
-        repeat: false,
+        ['Önünüzde 10 basamak var.'],
       );
-      expect(withGuidance[1], 'Önünüzde 10 basamak var.');
-      expect(withGuidance.last, contains('P204 (Sentetik Kişi) rotası'));
-
-      final without = buildFloorChangeInstructions(
-        destination,
-        _option(_stairs(1, 0), _stairs(2, 1)),
-        repeat: false,
+      expect(transitionSteps(_option(_stairs(1, 0), _stairs(2, 1))), [
+        'Merdivenden yukarı çıkın ve 1. kata gelin.',
+      ]);
+      final lift = TransitionOption(
+        group: 'L',
+        kind: NodeKind.elevator,
+        here: _stairs(3, 0),
+        there: _stairs(4, 1),
+        route: _option(_stairs(1, 0), _stairs(2, 1)).route,
       );
-      expect(without[1], 'Merdivenden yukarı çıkın ve 1. kata gelin.');
+      expect(transitionSteps(lift), [
+        'Asansörü çağırın, binin ve 1. kat düğmesine basın.',
+        'Asansör 1. katta durup kapı açılınca inin.',
+      ]);
     });
   });
 
@@ -133,8 +138,7 @@ void main() {
             'istersiniz?',
         'Merdiven: 7 metre uzakta.',
         'Asansör: 12 metre uzakta.',
-        'Seçmek için "merdiven" ya da "asansör" deyin veya ekrandaki düğmeye '
-            'dokunun.',
+        'Seçmek için "merdiven" ya da "asansör" deyin.',
       ]);
     });
 

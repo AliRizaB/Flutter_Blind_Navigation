@@ -13,6 +13,10 @@ abstract class SettingKeys {
   /// Ana ekran düzeni (`HomeLayout.name`); geliştirici ekranından seçilir.
   static const homeLayout = 'home_layout';
 
+  /// Ekranların sesli tanıtımı (`ScreenDescription.name`); geliştirici
+  /// ekranından seçilir.
+  static const screenDescription = 'screen_description';
+
   /// "Adım bul" deneme kartları ve aralarındaki mesafe (metre).
   static const calibrationStartUid = 'calibration_start_uid';
   static const calibrationEndUid = 'calibration_end_uid';

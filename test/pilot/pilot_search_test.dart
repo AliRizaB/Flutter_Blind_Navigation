@@ -73,6 +73,27 @@ void main() {
     expect(candidates('Doç. Dr.').length, greaterThan(2));
   });
 
+  // v12 (saha geri bildirimi): "sağ girişe" denince sağ giriş merdiveni ve
+  // asansör de soruluyordu. Asansör/merdiven yalnızca adıyla anılınca aday;
+  // eşit puanda adının bütün sözcükleri söylenen yer seçilir.
+  for (final spoken in [
+    'Sağ giriş',
+    'sağ girişe',
+    'sağ girişe gitmek istiyorum',
+  ]) {
+    test('"$spoken" → Z_SAG_GIRIS (merdiven ve asansör sorulmaz)', () {
+      expect(single(spoken), 'Z_SAG_GIRIS');
+    });
+  }
+
+  test('"sol girişe" → Z_SOL_GIRIS', () {
+    expect(single('sol girişe'), 'Z_SOL_GIRIS');
+  });
+
+  test('"asansör" denince yalnızca asansörler aday', () {
+    expect(candidates('asansör'), {'Z_SAG_ASANSOR', 'K1_SAG_ASANSOR'});
+  });
+
   test('"merdiven" dört merdiven noktasıyla belirsizdir', () {
     expect(candidates('merdiven'), {
       'Z_SAG_ORTA_MERDIVEN',

@@ -100,8 +100,8 @@ void main() {
     await goTo('P104');
     haptics.clear();
 
-    // P104 rotası 3 adım: 2. kısa olduğu için 3. ile birlikte okunur ve
-    // bu son adımdır.
+    // P104 rotası 3 talimat: 2. kısa olduğu için 3. ile tek adım olur
+    // (v12: rota kurulurken birleşir); 2. adım son adımdır.
     await controller.nextStep();
     await settle();
     expect(haptics, [HapticCue.stepLast]);
@@ -109,14 +109,15 @@ void main() {
     await controller.previousStep();
     await settle();
     expect(haptics.last, HapticCue.stepPrevious);
-    expect(tts.spoken.last, startsWith('1. adım: '));
+    expect(tts.spoken.last, startsWith('Giriş kapısına'));
 
     // Kısa adımlar birleşmezse 2. adım son değildir: kısa titreşim.
     controller.shortStepLimit = 0;
+    await goTo('P104');
     haptics.clear();
     await controller.nextStep();
     await settle();
-    expect(tts.spoken.last, startsWith('2. adım: '));
+    expect(tts.spoken.last, startsWith('Sağa dönün'));
     expect(haptics, [HapticCue.stepNext]);
     await controller.nextStep();
     await settle();
@@ -127,14 +128,13 @@ void main() {
       'mikrofon açılmaz', () async {
     await scan('Z_SAG_GIRIS');
     await goTo('P104');
-    final step = tts.spoken.last;
-    expect(step, contains('1. adım: '));
+    expect(tts.spoken.last, contains('Giriş kapısına'));
 
     await controller.lost();
     await settle();
     final text = tts.spoken.last;
     expect(text, startsWith('Son okunan kart: '));
-    expect(text, contains('Bulunduğunuz adım: 1. adım: '));
+    expect(text, contains('Bulunduğunuz adım: Giriş kapısına'));
     expect(text, contains('Oradan en yakın kartlı noktalar: '));
     expect(text, contains('metre'));
     expect(text, endsWith(l10n.lostSearch));
@@ -158,22 +158,22 @@ void main() {
     expect(tts.spoken.last, isNot(contains('Bulunduğunuz adım')));
   });
 
-  test('kat değişen yolculuğun tanıtımı 1. adımı tekrarlamaz', () async {
+  // v12: seçim sorusu mesafeleri zaten söyledi; seçimden sonra tanıtım
+  // okunmaz, doğrudan adımlara geçilir (önceden hedef, toplam yol ve kat
+  // değiştirme şekli yeniden okunuyordu).
+  test('kat değişen yolculukta seçimden sonra doğrudan adımlar okunur', () async {
     await scan('Z_SAG_GIRIS');
     await goTo('P214');
     await say('merdiven');
     final spoken = tts.spoken.last;
-    // Tanıtım: hedef, toplam yol, kat değiştirme şekli; sonra adım ekranı,
-    // adım sayısı ve 1. adım. İlk noktaya mesafe yalnızca 1. adımda.
     expect(
       spoken,
       startsWith(
-        'P214 1. katta. Toplam yol 37,7 metre (yaklaşık 58 adım); '
-        'arada merdivenle kat değiştireceksiniz. '
         '${l10n.stepPanelIntro} ${l10n.stepCount(2)} '
-        '1. adım: ',
+        'Giriş kapısına',
       ),
     );
+    expect(spoken, isNot(contains('Toplam yol')));
     expect(spoken, isNot(contains('Önce ')));
     expect('7 metre (yaklaşık 11 adım)'.allMatches(spoken).length, 1);
     // Ekrandaki özet satırı tam kalır.

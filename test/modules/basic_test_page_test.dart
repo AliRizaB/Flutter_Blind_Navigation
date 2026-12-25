@@ -70,7 +70,7 @@ void main() {
     expect(find.textContaining('Talimat: 1 / 2'), findsOneWidget);
 
     await tapCommand(tester, 'Tamam (sonraki)');
-    expect(tts.spoken.last, startsWith('2. adım: '));
+    expect(tts.spoken.last, startsWith('Son olarak'));
     expect(find.textContaining('Talimat: 2 / 2'), findsOneWidget);
   });
 

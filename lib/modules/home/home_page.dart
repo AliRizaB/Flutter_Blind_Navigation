@@ -423,7 +423,6 @@ class _RouteCard extends GetView<HomeController> {
         RouteStatus.cancelled => (Icons.info_outline, AppColors.textSecondary),
         RouteStatus.found => (Icons.directions_walk, AppColors.success),
         RouteStatus.chooseTransition => (Icons.alt_route, AppColors.warning),
-        RouteStatus.changeFloor => (Icons.swap_vert, AppColors.success),
         RouteStatus.alreadyThere ||
         RouteStatus.arrived => (Icons.flag_outlined, AppColors.success),
         RouteStatus.needsLocation => (Icons.nfc, AppColors.warning),
@@ -588,7 +587,7 @@ class _NfcCard extends GetView<HomeController> {
             LocationStatus.estimated => _Status(
               Icons.stairs_outlined,
               AppColors.warning,
-              l10n.locEstimatedStairs(shortPlaceName(node?.name ?? '')),
+              l10n.locEstimated(shortPlaceName(node?.name ?? '')),
             ),
             LocationStatus.unknownTag => _Status(
               Icons.error_outline,

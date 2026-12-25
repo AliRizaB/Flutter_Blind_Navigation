@@ -74,10 +74,11 @@ void main() {
       await goTo('P104');
 
       expect(controller.stepPanelOpen.value, isTrue);
-      expect(controller.stepPanelTitle.value, '1. adım / 3');
+      // v12: kısa 2. talimat rota kurulurken 3. ile birleşir: 2 adım.
+      expect(controller.stepPanelTitle.value, '1. adım / 2');
       expect(
         controller.stepPanelText.value,
-        startsWith('1. adım: Giriş kapısına sırtınızı verin.'),
+        startsWith('Giriş kapısına sırtınızı verin.'),
       );
       expect(tts.spoken.last, contains(l10n.stepPanelIntro));
       // Düğmeyle ilerlenir: "tamam" istenmez, mikrofon kendiliğinden
@@ -89,15 +90,16 @@ void main() {
       // birlikte); mikrofon yine kapalı kalır.
       await controller.nextStep();
       await settle();
-      expect(controller.stepPanelTitle.value, '2–3. adımlar / 3');
-      expect(controller.stepPanelText.value, contains('3. adım: Sola dönün'));
-      expect(tts.spoken.last, startsWith('2. adım: Sağa dönün'));
+      expect(controller.stepPanelTitle.value, '2. adım / 2');
+      expect(controller.stepPanelText.value, contains('Sola dönün'));
+      // Adım numarası okunmaz.
+      expect(tts.spoken.last, startsWith('Sağa dönün'));
       expect(stt.isListening.value, isFalse);
 
       await controller.previousStep();
       await settle();
-      expect(controller.stepPanelTitle.value, '1. adım / 3');
-      expect(tts.spoken.last, startsWith('1. adım: Giriş kapısına'));
+      expect(controller.stepPanelTitle.value, '1. adım / 2');
+      expect(tts.spoken.last, startsWith('Giriş kapısına'));
 
       // Hedef kartı: varış; adım ekranı kapanır.
       await scan('P104');
@@ -126,7 +128,8 @@ void main() {
       await controller.openStepPanel();
       await settle();
       expect(controller.stepPanelOpen.value, isTrue);
-      expect(tts.spoken.last, contains('1. adım: Kapıya sırtınızı verin.'));
+      expect(tts.spoken.last, contains('Kapıya sırtınızı verin.'));
+      expect(tts.spoken.last, isNot(contains('1. adım')));
     });
 
     test(
@@ -152,22 +155,29 @@ void main() {
       },
     );
 
-    test('asansörde kat değişimi gösterilir; "Sonraki" kartı bekler', () async {
+    // v12: asansör merdiven gibi kartsız ilerler: binme ve iniş ayrı
+    // adımlardır; inişten sonra "Sonraki" üst kattaki adımlara geçer.
+    test('asansörde binme ve iniş ayrı adımlar; "Sonraki" kat değiştirir', () async {
       await scan('Z_SAG_GIRIS');
       await goTo('P214');
       await say('asansör');
       await scan('Z_SAG_ASANSOR');
-      expect(controller.routeStatus.value, RouteStatus.changeFloor);
-      expect(controller.stepPanelTitle.value, 'Kat değiştirme');
-      expect(
-        controller.stepPanelText.value,
-        contains('Asansörle yukarı çıkın'),
-      );
+      expect(controller.routeStatus.value, RouteStatus.found);
+      expect(controller.stepPanelTitle.value, '1. adım / 2');
+      expect(controller.stepPanelText.value, contains('Asansörü çağırın'));
 
       await controller.nextStep();
       await settle();
-      expect(tts.spoken.last, l10n.waitCard);
-      expect(controller.routeStatus.value, RouteStatus.changeFloor);
+      expect(controller.stepPanelText.value, contains('kapı açılınca inin'));
+      expect(tts.spoken.last, endsWith('İnince sonraki adıma geçin.'));
+      expect(controller.currentNode.value!.key, 'Z_SAG_ASANSOR');
+
+      await controller.nextStep();
+      await settle();
+      expect(controller.currentNode.value!.key, 'K1_SAG_ASANSOR');
+      expect(controller.locationStatus.value, LocationStatus.estimated);
+      expect(tts.spoken.last, startsWith('Asansörle 1. kata geldiniz.'));
+      expect(controller.stepPanelOpen.value, isTrue);
     });
 
     test('onay düğmeleri ve "Vazgeç"', () async {
@@ -270,14 +280,14 @@ void main() {
       final size = tester.getSize(find.bySemanticsLabel('Sonraki adım'));
       expect(size.height, greaterThan(200));
 
-      expect(find.textContaining('1. adım / 3: '), findsOneWidget);
+      expect(find.textContaining('1. adım / 2: '), findsOneWidget);
       await tester.tap(find.text('Sonraki adım'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('2–3. adımlar / 3: '), findsOneWidget);
+      expect(find.textContaining('2. adım / 2: '), findsOneWidget);
 
       await tester.tap(find.text('Önceki adım'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('1. adım / 3: '), findsOneWidget);
+      expect(find.textContaining('1. adım / 2: '), findsOneWidget);
 
       await tester.tap(find.text('Kapat'));
       await tester.pumpAndSettle();

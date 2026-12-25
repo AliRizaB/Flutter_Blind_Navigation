@@ -141,8 +141,7 @@ class EnStrings extends AppStrings {
             ? '${o.label}: where you are.'
             : '${o.label}: '
                   '${formatMeters(o.route.totalDistanceMeters)} meters away.',
-      'To choose, say ${words.join(' or ')} or tap the button on the '
-          'screen.',
+      'Say ${words.join(' or ')}.',
     ];
   }
 
@@ -170,42 +169,33 @@ class EnStrings extends AppStrings {
       '${_byKind(option.kind)}.';
 
   @override
+  List<String> elevatorSteps(TransitionOption option) => [
+    'Call the elevator, get in and press the '
+        '${floorName(option.there.floor!)} button.',
+    'When the elevator stops ${onFloor(option.there.floor!)} and the door '
+        'opens, get out.',
+  ];
+
+  @override
+  String transitionDonePrompt(TransitionOption option, {bool panel = false}) {
+    final then = panel ? 'go to the next step.' : 'say "okay".';
+    return option.kind == NodeKind.elevator
+        ? 'Once you are out, $then'
+        : 'When you finish the stairs and get '
+              '${toFloor(option.there.floor!)}, $then';
+  }
+
+  @override
+  String transitionArrived(TransitionOption option) =>
+      'You came ${toFloor(option.there.floor!)} by ${_byKind(option.kind)}.';
+
+  @override
+  String get transitionWalkHint => 'When you get there, say "okay".';
+
+  @override
   String stairsFallback(TransitionOption option) =>
       '${turn(floorChangeDirection(option))} '
       '${toFloor(option.there.floor!)}.';
-
-  @override
-  String get transitionArrivalHint =>
-      'Scan the card; you will get the floor change instruction.';
-
-  @override
-  List<String> floorChangeInstructions(
-    NavigationNode destination,
-    TransitionOption option, {
-    required bool repeat,
-  }) {
-    final targetFloor = option.there.floor!;
-    final move = turn(floorChangeDirection(option));
-    final hasGuidance =
-        option.here.kind == NodeKind.stairs &&
-        (option.here.stairsGuidance?.trim().isNotEmpty ?? false);
-    final dest = shortPlaceName(destination.name);
-    return [
-      repeat
-          ? 'You are still ${onFloor(option.here.floor!)}; the floor has not '
-                'changed.'
-          : '${option.here.name} confirmed.',
-      hasGuidance
-          ? stairsInstruction(option)
-          : '$move ${toFloor(targetFloor)}.',
-      option.there.nfcId == null
-          ? 'The ${option.there.name} card ${onFloor(targetFloor)} is not set '
-                'up yet; scan any set-up card ${onFloor(targetFloor)}. The '
-                'route to $dest will continue from there.'
-          : '${_cap(onFloor(targetFloor))}, scan the ${option.there.name} '
-                'card. The route to $dest will continue from there.',
-    ];
-  }
 
   // Main flow -------------------------------------------------------------
 
@@ -231,7 +221,7 @@ class EnStrings extends AppStrings {
       'To hear the route again, say "repeat"; for the whole route, say '
       '"full route".';
   @override
-  String get continueHint => 'I will continue when you scan the card there.';
+  String get continueHint => 'Scan the card there.';
   @override
   String get unknownTag =>
       'This card is not registered. Please scan another card.';
@@ -272,33 +262,20 @@ class EnStrings extends AppStrings {
   String get notHeardStep =>
       'I did not hear you. When ready, tap the microphone and say "okay".';
   @override
-  String get lastStep => 'This is the last step.';
-  @override
-  String get noMoreSteps =>
-      'There are no more steps. Say "repeat" to hear the last step again.';
+  String get noMoreSteps => 'No more steps.';
   @override
   String get firstStepAlready => 'You are at the first step.';
   @override
   String get stepPanelIntro =>
-      'Step screen opened. At the bottom, "Previous step" is on the left and '
-      '"Next step" on the right; "Talk" is in the middle; at the top, '
-      '"Close" is on the left and "Where am I" on the right.';
+      'Step screen opened: Previous and Next at the bottom, Talk in the '
+      'middle, Close and Where am I at the top.';
   @override
   String get stepPanelIntroShort => 'Step screen opened.';
-  @override
-  String get stairsWalkHint =>
-      'When you reach the stairs, say "okay"; I will read the stairs '
-      'instruction.';
-  @override
-  String get stairsWalkHintPanel => 'The next step is the stairs instruction.';
   @override
   String get cancelled => 'Route cancelled. Say where you want to go.';
   @override
   String get stepPanelClosed =>
       'Step screen closed. Voice commands still work.';
-  @override
-  String get waitCard =>
-      'I will continue when you scan the card on the other floor.';
   @override
   String get stepAsk =>
       'Say your step length in centimeters. For example: my step is 65 '
@@ -319,12 +296,12 @@ class EnStrings extends AppStrings {
             'a card.'
       : 'Last card scanned: ${shortPlaceName(name)}.';
   @override
+  String lostStep(String target, String stepSentence) =>
+      'Destination: $target. Current step: $stepSentence';
+  @override
   String lostNearest(List<(String, String)> places) =>
       'Nearest cards from there: '
       '${places.map((p) => '${shortPlaceName(p.$1)}, ${p.$2}').join('; ')}.';
-  @override
-  String lostStep(String target, String stepSentence) =>
-      'Destination: $target. Current step: $stepSentence';
 
   @override
   String calibrationIntro(double meters) =>
@@ -365,6 +342,21 @@ class EnStrings extends AppStrings {
       'Tap a place to hear its name; tap the same place again to choose it. '
       'To go back, tap the Back button at the top left.';
   @override
+  String pickerIntroShort(int count) => 'Destination list, $count places.';
+  @override
+  String locationPickerIntroShort(int count) =>
+      'Location list, $count places with a card.';
+  @override
+  String locationPickerIntro(int count) =>
+      'Location list opened, $count places with a card. Tap a place to hear '
+      'its name; tap it again to choose it.';
+  @override
+  String locationSelected(String name) =>
+      'Your location: ${shortPlaceName(name)}. The first card you scan '
+      'confirms it.';
+  @override
+  String get pickLocationFirst => 'First choose where you are.';
+  @override
   String pickerPreview(String name, int? floor) =>
       '${shortPlaceName(name)}'
       '${floor == null ? '' : ', ${floorName(floor)}'}. Tap again to choose.';
@@ -379,16 +371,7 @@ class EnStrings extends AppStrings {
   @override
   String stepCount(int n) => '$n ${_plural(n, 'step', 'steps')} in total.';
   @override
-  String stepSentence(int index, String line) => 'Step ${index + 1}: $line';
-  @override
   String stepTitle(int number, int total) => 'Step $number / $total';
-  @override
-  String stepRangeTitle(int first, int last, int total) =>
-      'Steps $first–$last / $total';
-  @override
-  String get floorChangeTitle => 'Floor change';
-  @override
-  String stairsLine(String guidance) => 'Stairs: $guidance';
 
   @override
   String notFound(String spoken) =>
@@ -427,7 +410,7 @@ class EnStrings extends AppStrings {
     final place = isRoomCodeName(trimmed)
         ? 'room $trimmed'
         : shortPlaceName(trimmed);
-    return 'Do you want to go to $place? Say yes or no.';
+    return 'Go to $place? Say yes or no.';
   }
 
   @override
@@ -439,15 +422,6 @@ class EnStrings extends AppStrings {
       '${door == null ? '' : ', ${this.door(door)}'}.';
   @override
   String location(String name) => 'Your location: ${shortPlaceName(name)}.';
-  @override
-  String stairsDonePrompt(TransitionOption option, {bool panel = false}) =>
-      'When you finish the stairs and get '
-      '${toFloor(option.there.floor!)}, '
-      '${panel ? 'go to the next step.' : 'say "okay".'}';
-  @override
-  String stairsArrived(NavigationNode node) =>
-      'You took the stairs ${toFloor(node.floor!)}. Your estimated '
-      'location: ${shortPlaceName(node.name)}.';
   @override
   String locationEstimated(String name) =>
       'Your estimated location: ${shortPlaceName(name)}. Not confirmed by a '
@@ -552,8 +526,8 @@ class EnStrings extends AppStrings {
   @override
   String locVerified(String name) => 'Location confirmed: $name';
   @override
-  String locEstimatedStairs(String name) =>
-      'Estimated location (by stairs): $name. Confirmed at the first card.';
+  String locEstimated(String name) =>
+      'Estimated location: $name. Confirmed at the first card.';
   @override
   String get locUnknownTag => 'Location not confirmed: unknown card';
   @override
@@ -649,6 +623,14 @@ class EnStrings extends AppStrings {
 
   @override
   String get pickerTitle => 'Choose where to go';
+  @override
+  String get locationPickerTitle => 'Choose where you are';
+  @override
+  String get pickLocation => 'Choose my location from the list';
+  @override
+  String get pickLocationHint =>
+      'To set where you are without scanning a card. The first card you '
+      'scan confirms it.';
   @override
   String get back => 'Back';
   @override

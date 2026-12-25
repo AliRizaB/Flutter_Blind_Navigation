@@ -125,6 +125,7 @@ class BasicTestPage extends GetView<BasicTestController> {
             ),
             const Divider(),
             const _LayoutSection(),
+            const _ScreenDescriptionSection(),
             const _LanguageSection(),
             const Divider(),
             const _VoiceCommandsSection(),
@@ -175,6 +176,45 @@ class _LayoutSection extends StatelessWidget {
                     value: l,
                     title: Text(l.label),
                     subtitle: Text(l.description),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Ekranların sesli tanıtımı: normal, kısa ya da hiç. Seçim kaydedilir.
+class _ScreenDescriptionSection extends StatelessWidget {
+  const _ScreenDescriptionSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    if (!Get.isRegistered<HomeController>()) return const SizedBox.shrink();
+    final home = Get.find<HomeController>();
+    return Obx(
+      () => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            header: true,
+            child: Text('Ekran tanıtımı', style: text.titleMedium),
+          ),
+          RadioGroup<ScreenDescription>(
+            groupValue: home.screenDescription.value,
+            onChanged: (v) {
+              if (v != null) home.setScreenDescription(v);
+            },
+            child: Column(
+              children: [
+                for (final d in ScreenDescription.values)
+                  RadioListTile<ScreenDescription>(
+                    value: d,
+                    title: Text(d.label),
+                    subtitle: Text(d.description),
                   ),
               ],
             ),

@@ -110,11 +110,19 @@ List<String> buildGuidedInstructions({
         ? '${l10n.facing(start.kind!)}. ${_capitalize(move)}'
         : _capitalize(move);
     final place = shortPlaceName(leg.target.name);
-    lines.add(
-      i == legs.length - 1
-          ? '${i + 1}. $step ${l10n.arrivalPoint(place)}. $arrivalHint'
-          : '${i + 1}. $step ${l10n.nextPoint(place)}.',
-    );
+    // Etiketsiz ara noktanın adı ("Sağ girişin 4,5 metre ilerisi")
+    // kullanıcıya bir şey söylemez; okunmaz.
+    final String tail;
+    if (i == legs.length - 1) {
+      tail =
+          ' ${l10n.arrivalPoint(place)}.'
+          '${arrivalHint.isEmpty ? '' : ' $arrivalHint'}';
+    } else if (leg.target.isWaypoint) {
+      tail = '';
+    } else {
+      tail = ' ${l10n.nextPoint(place)}.';
+    }
+    lines.add('${i + 1}. $step$tail');
   }
   return lines;
 }

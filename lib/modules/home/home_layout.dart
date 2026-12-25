@@ -33,3 +33,36 @@ enum HomeLayout {
   static HomeLayout fromName(String? name) =>
       values.where((l) => l.name == name).firstOrNull ?? classic;
 }
+
+/// Ekranların sesli tanıtımı (adım ekranı, hedef ve konum listeleri);
+/// geliştirici ekranından seçilir ve kaydedilir. Sahada hangisinin yeterli
+/// olduğu denenecek.
+enum ScreenDescription {
+  /// İlk yolculukta adım ekranı tam, sonrakilerde kısa; listeler tam.
+  normal(
+    'Normal',
+    'Adım ekranı ilk yolculukta tam, sonra "Adım ekranı açıldı."; listeler '
+        'nasıl seçileceğini anlatır.',
+  ),
+
+  /// Her zaman kısa: "Adım ekranı açıldı.", "Hedef listesi, N yer."
+  short(
+    'Kısa',
+    'Her zaman tek cümle: "Adım ekranı açıldı.", "Hedef listesi, N yer."',
+  ),
+
+  /// Hiç tanıtılmaz; yalnızca adım sayısı ve adım okunur.
+  off(
+    'Tanıtma',
+    'Ekranlar tanıtılmaz; yolculukta adım sayısı ve 1. adım okunur.',
+  );
+
+  final String label;
+  final String description;
+
+  const ScreenDescription(this.label, this.description);
+
+  /// Kayıtlı addan seçenek; bilinmiyorsa [normal].
+  static ScreenDescription fromName(String? name) =>
+      values.where((d) => d.name == name).firstOrNull ?? normal;
+}

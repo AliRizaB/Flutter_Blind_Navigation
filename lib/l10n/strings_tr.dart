@@ -130,8 +130,7 @@ class TrStrings extends AppStrings {
             ? '${o.label}: bulunduğunuz yerde.'
             : '${o.label}: '
                   '${formatMeters(o.route.totalDistanceMeters)} metre uzakta.',
-      'Seçmek için ${words.join(' ya da ')} deyin veya ekrandaki düğmeye '
-          'dokunun.',
+      'Seçmek için ${words.join(' ya da ')} deyin.',
     ];
   }
 
@@ -159,42 +158,31 @@ class TrStrings extends AppStrings {
       'değiştireceksiniz.';
 
   @override
+  List<String> elevatorSteps(TransitionOption option) => [
+    'Asansörü çağırın, binin ve ${floorName(option.there.floor!)} düğmesine '
+        'basın.',
+    'Asansör ${onFloor(option.there.floor!)} durup kapı açılınca inin.',
+  ];
+
+  @override
+  String transitionDonePrompt(TransitionOption option, {bool panel = false}) {
+    final then = panel ? 'sonraki adıma geçin.' : '"tamam" deyin.';
+    return option.kind == NodeKind.elevator
+        ? 'İnince $then'
+        : 'Merdiveni bitirip ${toFloor(option.there.floor!)} gelince $then';
+  }
+
+  @override
+  String transitionArrived(TransitionOption option) =>
+      '${_cap(_byKind(option.kind))} ${toFloor(option.there.floor!)} geldiniz.';
+
+  @override
+  String get transitionWalkHint => 'Varınca "tamam" deyin.';
+
+  @override
   String stairsFallback(TransitionOption option) =>
       '${turn(floorChangeDirection(option))} ve '
       '${toFloor(option.there.floor!)} gelin.';
-
-  @override
-  String get transitionArrivalHint =>
-      'Etiketi okutun; kat değiştirme talimatı verilecek.';
-
-  @override
-  List<String> floorChangeInstructions(
-    NavigationNode destination,
-    TransitionOption option, {
-    required bool repeat,
-  }) {
-    final targetFloor = option.there.floor!;
-    final move = turn(floorChangeDirection(option));
-    final hasGuidance =
-        option.here.kind == NodeKind.stairs &&
-        (option.here.stairsGuidance?.trim().isNotEmpty ?? false);
-    final dest = shortPlaceName(destination.name);
-    return [
-      repeat
-          ? 'Hâlâ ${floorName(option.here.floor!)}tasınız; kat değişmedi.'
-          : '${option.here.name} doğrulandı.',
-      hasGuidance
-          ? stairsInstruction(option)
-          : '$move ve ${toFloor(targetFloor)} gelin.',
-      option.there.nfcId == null
-          ? '${_cap(floorName(targetFloor))}taki ${option.there.name} '
-                'etiketi henüz eşleştirilmedi; ${onFloor(targetFloor)} '
-                'eşleştirilmiş bir etiketi okutun. $dest rotası oradan '
-                'devam edecek.'
-          : '${_cap(onFloor(targetFloor))} ${option.there.name} etiketini '
-                'okutun. $dest rotası oradan devam edecek.',
-    ];
-  }
 
   // Ana akış --------------------------------------------------------------
 
@@ -219,7 +207,7 @@ class TrStrings extends AppStrings {
       'Yolu tekrar duymak için "Tekrar et", tamamını duymak için '
       '"Tüm yolu söyle" deyin.';
   @override
-  String get continueHint => 'Oradaki kartı okutunca devam edeceğim.';
+  String get continueHint => 'Oradaki kartı okutun.';
   @override
   String get unknownTag =>
       'Bu etiket kayıtlı değil. Lütfen başka bir etiket okutun.';
@@ -260,32 +248,21 @@ class TrStrings extends AppStrings {
   String get notHeardStep =>
       'Sizi duyamadım. Hazır olunca mikrofona dokunup "tamam" deyin.';
   @override
-  String get lastStep => 'Bu son adım.';
-  @override
-  String get noMoreSteps =>
-      'Başka adım yok. Son adımı tekrar duymak için "tekrar et" deyin.';
+  String get noMoreSteps => 'Başka adım yok.';
   @override
   String get firstStepAlready => 'İlk adımdasınız.';
   @override
   String get stepPanelIntro =>
-      'Adım ekranı açıldı. Altta solda "Önceki adım", sağda "Sonraki adım"; '
-      'ortada "Konuş"; üstte solda "Kapat", sağda "Neredeyim" düğmesi var.';
+      'Adım ekranı açıldı: altta Önceki ve Sonraki, ortada Konuş, üstte '
+      'Kapat ve Neredeyim.';
   @override
   String get stepPanelIntroShort => 'Adım ekranı açıldı.';
-  @override
-  String get stairsWalkHint =>
-      'Merdivenin başına gelince "tamam" deyin; merdiven talimatını '
-      'okuyacağım.';
-  @override
-  String get stairsWalkHintPanel => 'Sonraki adımda merdiven talimatı var.';
   @override
   String get cancelled =>
       'Rota iptal edildi. Gitmek istediğiniz yeri söyleyin.';
   @override
   String get stepPanelClosed =>
       'Adım ekranı kapandı. Sesli komutlar çalışmaya devam ediyor.';
-  @override
-  String get waitCard => 'Diğer kattaki kartı okutunca devam edeceğim.';
   @override
   String get stepAsk =>
       'Adım uzunluğunu santim olarak söyleyin. Örneğin: adımım 65 santim.';
@@ -303,12 +280,12 @@ class TrStrings extends AppStrings {
       ? 'Tahmini konumunuz: ${shortPlaceName(name)}; kartla doğrulanmadı.'
       : 'Son okunan kart: ${shortPlaceName(name)}.';
   @override
+  String lostStep(String target, String stepSentence) =>
+      'Hedef: $target. Bulunduğunuz adım: $stepSentence';
+  @override
   String lostNearest(List<(String, String)> places) =>
       'Oradan en yakın kartlı noktalar: '
       '${places.map((p) => '${shortPlaceName(p.$1)}, ${p.$2}').join('; ')}.';
-  @override
-  String lostStep(String target, String stepSentence) =>
-      'Hedef: $target. Bulunduğunuz adım: $stepSentence';
 
   @override
   String calibrationIntro(double meters) =>
@@ -348,6 +325,21 @@ class TrStrings extends AppStrings {
       'okunur; seçmek için aynı yere yeniden dokunun. Geri dönmek için sol '
       'üstteki Geri düğmesine dokunun.';
   @override
+  String pickerIntroShort(int count) => 'Hedef listesi, $count yer.';
+  @override
+  String locationPickerIntroShort(int count) =>
+      'Konum listesi, $count kartlı yer.';
+  @override
+  String locationPickerIntro(int count) =>
+      'Konum seçme listesi açıldı, $count kartlı yer var. Bir yere '
+      'dokununca adı okunur; seçmek için aynı yere yeniden dokunun.';
+  @override
+  String locationSelected(String name) =>
+      'Konumunuz: ${shortPlaceName(name)}. İlk okuttuğunuz kart konumu '
+      'doğrular.';
+  @override
+  String get pickLocationFirst => 'Önce bulunduğunuz yeri seçin.';
+  @override
   String pickerPreview(String name, int? floor) =>
       '${shortPlaceName(name)}'
       '${floor == null ? '' : ', ${floorName(floor)}'}. Seçmek için yeniden '
@@ -363,16 +355,7 @@ class TrStrings extends AppStrings {
   @override
   String stepCount(int n) => 'Toplam $n adım.';
   @override
-  String stepSentence(int index, String line) => '${index + 1}. adım: $line';
-  @override
   String stepTitle(int number, int total) => '$number. adım / $total';
-  @override
-  String stepRangeTitle(int first, int last, int total) =>
-      '$first–$last. adımlar / $total';
-  @override
-  String get floorChangeTitle => 'Kat değiştirme';
-  @override
-  String stairsLine(String guidance) => 'Merdiven: $guidance';
 
   @override
   String notFound(String spoken) =>
@@ -407,15 +390,14 @@ class TrStrings extends AppStrings {
       'Hedef: ${shortPlaceName(name)}. $via noktasına kalan yol $distance; '
       'orada kat değiştireceksiniz.';
 
-  /// "104 numaralı odaya gitmek istiyorsunuz, değil mi? Evet veya hayır
-  /// deyin."
+  /// "104 numaralı odaya gidelim mi? Evet ya da hayır deyin."
   @override
   String confirm(String name) {
     final trimmed = name.trim();
     final phrase = isRoomCodeName(trimmed)
         ? '$trimmed numaralı odaya'
         : '${shortPlaceName(trimmed)} hedefine';
-    return '$phrase gitmek istiyorsunuz, değil mi? Evet veya hayır deyin.';
+    return '$phrase gidelim mi? Evet ya da hayır deyin.';
   }
 
   @override
@@ -427,14 +409,6 @@ class TrStrings extends AppStrings {
       '${door == null ? '' : ', ${this.door(door)}'}.';
   @override
   String location(String name) => 'Konumunuz: ${shortPlaceName(name)}.';
-  @override
-  String stairsDonePrompt(TransitionOption option, {bool panel = false}) =>
-      'Merdiveni bitirip ${toFloor(option.there.floor!)} gelince '
-      '${panel ? 'sonraki adıma geçin.' : '"tamam" deyin.'}';
-  @override
-  String stairsArrived(NavigationNode node) =>
-      'Merdivenle ${toFloor(node.floor!)} geldiniz. Tahmini konumunuz: '
-      '${shortPlaceName(node.name)}.';
   @override
   String locationEstimated(String name) =>
       'Tahmini konumunuz: ${shortPlaceName(name)}. Kartla doğrulanmadı; '
@@ -540,8 +514,8 @@ class TrStrings extends AppStrings {
   @override
   String locVerified(String name) => 'Konum doğrulandı: $name';
   @override
-  String locEstimatedStairs(String name) =>
-      'Tahmini konum (merdivenle): $name. İlk kart okununca doğrulanır.';
+  String locEstimated(String name) =>
+      'Tahmini konum: $name. İlk kart okununca doğrulanır.';
   @override
   String get locUnknownTag => 'Konum doğrulanmadı: bu etiket kayıtlı değil';
   @override
@@ -637,6 +611,14 @@ class TrStrings extends AppStrings {
 
   @override
   String get pickerTitle => 'Gidilecek yeri seçin';
+  @override
+  String get locationPickerTitle => 'Bulunduğunuz yeri seçin';
+  @override
+  String get pickLocation => 'Konumumu listeden seç';
+  @override
+  String get pickLocationHint =>
+      'Kart okutmadan bulunduğunuz yeri seçmek için. İlk okuttuğunuz kart '
+      'konumu doğrular.';
   @override
   String get back => 'Geri';
   @override

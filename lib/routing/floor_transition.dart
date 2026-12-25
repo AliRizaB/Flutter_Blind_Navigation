@@ -246,13 +246,12 @@ String stairsInstruction(TransitionOption option) {
   return l10n.stairsFallback(option);
 }
 
-/// Seçilen geçişe yürüyüşün son adımına eklenen cümle.
-String get transitionArrivalHint => l10n.transitionArrivalHint;
-
-/// Geçiş etiketi okununca verilen talimat. [repeat] ise aynı kattaki etiket
-/// yeniden okutulmuştur: kat değişmemiştir.
-List<String> buildFloorChangeInstructions(
-  NavigationNode destination,
-  TransitionOption option, {
-  required bool repeat,
-}) => l10n.floorChangeInstructions(destination, option, repeat: repeat);
+/// Asansöre/merdivene varınca okunan kat değiştirme adımları; her biri
+/// ayrı bir adımdır ve "Sonraki adım" bekler. Merdiven: tek adım
+/// ([stairsInstruction]). Asansör: binip kat düğmesine basma, sonra kapı
+/// açılınca inme. Kart istenmez; hedef kattaki kart okunursa konumu
+/// doğrular.
+List<String> transitionSteps(TransitionOption option) =>
+    option.kind == NodeKind.elevator
+    ? l10n.elevatorSteps(option)
+    : [stairsInstruction(option)];

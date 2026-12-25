@@ -228,6 +228,14 @@ List<String> _words(String text) {
 /// Söylenen sözcük, adın bir sözcüğüyle eşleşiyor mu? Türkçe ekler için
 /// ortak kök yeterlidir ("odasına" ↔ "odası", "toplantıya" ↔ "toplantı");
 /// sayılar ise birebir eşleşmelidir ("10" ≠ "103").
+/// Asansör/merdiven sözcüğü mü ("asansöre", "merdivenden", "stairs")?
+bool _isTransitionWord(String w) =>
+    w.startsWith('asansör') ||
+    w.startsWith('merdiven') ||
+    w.startsWith('elevator') ||
+    w.startsWith('stair') ||
+    w == 'lift';
+
 bool _wordMatches(String spoken, String nameWord) {
   if (spoken == nameWord) return true;
   // "P104" yalnızca "104" söylenince de eşleşir.
@@ -394,6 +402,12 @@ class DestinationAmbiguous extends DestinationMatch {
 /// - Oda kodları harf adıyla veya boşlukla söylenebilir ("pe 104", "p 104",
 ///   "P104'e") ve yalnızca sayıyla da eşleşir ("104" → "P104").
 /// - Etiketsiz ara noktalar ([NodeKind.waypoint]) hedef olarak seçilmez.
+/// - Asansör ve merdivenler cümlede "asansör"/"merdiven" (ya da "elevator",
+///   "stairs") geçmiyorsa aday değildir: "sağ giriş" denince "Zemin kat sağ
+///   giriş merdiveni" ve "Zemin kat sağ asansör" sorulmaz.
+/// - Eşit puanda adının bütün sözcükleri söylenen ad öne geçer: "sağ
+///   girişe" → "Sağ giriş" (2/2), "Zemin kat sağ giriş merdiveni" (2/5)
+///   değil.
 DestinationMatch matchDestination(
   String spoken,
   Iterable<NavigationNode> allNodes,
@@ -415,8 +429,11 @@ DestinationMatch matchDestination(
     ...words.map(_roomCodeNumber).nonNulls,
   };
 
+  final mentionsTransition = words.any(_isTransitionWord);
   final names = {
-    for (final node in nodes) node: _words(spokenPlaceName(node.name)),
+    for (final node in nodes)
+      if (mentionsTransition || !(node.kind?.isTransition ?? false))
+        node: _words(spokenPlaceName(node.name)),
   };
 
   /// Bir ad sözcüğü başka bir düğümün adında da geçiyorsa ortaktır.
@@ -440,7 +457,9 @@ DestinationMatch matchDestination(
                 w == nameWords.first || _roomCodeNumber(nameWords.first) == w,
           ));
 
-  final scored = <(NavigationNode, int, bool)>[];
+  // (düğüm, eşleşen sözcük sayısı, ayırt edici sözcük var mı, adın bütün
+  // sözcükleri söylendi mi)
+  final scored = <(NavigationNode, int, bool, bool)>[];
   for (final MapEntry(key: node, value: nameWords) in names.entries) {
     final nameNumbers = {
       ...nameWords.where(_digitsOnly.hasMatch),
@@ -455,22 +474,39 @@ DestinationMatch matchDestination(
         .where((n) => words.any((w) => _wordMatches(w, n)))
         .toList();
     if (hits.isEmpty) continue;
-    scored.add((node, hits.length, hits.any((h) => !isShared(node, h))));
+    scored.add((
+      node,
+      hits.length,
+      hits.any((h) => !isShared(node, h)),
+      hits.length == nameWords.length,
+    ));
   }
 
   final distinctive = scored.where((s) => s.$3).toList();
   if (distinctive.isEmpty) {
-    // Yalnızca ortak sözcükler ("oda"): tek aday seçilmez, birden çoksa
+    // Yalnızca ortak sözcükler ("oda", "sağ giriş"): adının tamamı
+    // söylenen tek aday seçilir; yoksa tek aday seçilmez, birden çoksa
     // seçenekler okunur.
+    final full = scored.where((s) => s.$4 && s.$2 > 1).toList();
+    if (full.length == 1) {
+      final node = full.single.$1;
+      return _result([node], exact: saidInFull(names[node]!));
+    }
     return scored.length < 2
         ? const DestinationNotFound()
         : DestinationAmbiguous([for (final s in scored) s.$1]);
   }
   final best = distinctive.map((s) => s.$2).reduce((a, b) => a > b ? a : b);
-  final winners = [
+  final top = [
     for (final s in distinctive)
-      if (s.$2 == best) s.$1,
+      if (s.$2 == best) s,
   ];
+  // Eşitlikte adının tamamı söylenen öne geçer.
+  final topFull = [
+    for (final s in top)
+      if (s.$4) s,
+  ];
+  final winners = [for (final s in topFull.length == 1 ? topFull : top) s.$1];
   return _result(
     winners,
     exact: winners.length == 1 && saidInFull(names[winners.single]!),

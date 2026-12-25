@@ -137,8 +137,7 @@ void main() {
       await settle();
       expect(
         tts.spoken.last,
-        'Do you want to go to P104 (Oğuzhan Arı and Burak Arslan)? '
-        'Say yes or no.',
+        'Go to P104 (Oğuzhan Arı and Burak Arslan)? Say yes or no.',
       );
 
       stt.say('yes');

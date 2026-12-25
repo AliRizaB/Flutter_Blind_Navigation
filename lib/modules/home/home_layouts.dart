@@ -12,15 +12,29 @@ import 'package:flutter_blind_navigation/routing/route_instructions.dart';
 import 'package:flutter_blind_navigation/service/nfc_service.dart';
 import 'package:flutter_blind_navigation/theme/app_theme.dart';
 
-/// Kayıtlı yerler listesini açar; seçilen yere rota hesaplanır.
+/// Kayıtlı yerler listesini açar; seçilen yere rota hesaplanır. Konum
+/// bilinmiyorsa (kart okunmadı, listeden seçilmedi) ardından konum listesi
+/// açılır.
 Future<void> openPlacePicker(
   BuildContext context,
   HomeController controller,
 ) async {
-  final node = await Navigator.of(context).push<NavigationNode>(
+  final navigator = Navigator.of(context);
+  final node = await navigator.push<NavigationNode>(
     MaterialPageRoute(builder: (_) => const PlacePickerPage()),
   );
-  if (node != null) await controller.selectDestination(node);
+  if (node == null) return;
+  if (!controller.hasLocation) {
+    controller.announce(l10n.pickLocationFirst);
+    final here = await navigator.push<NavigationNode>(
+      MaterialPageRoute(
+        builder: (_) => const PlacePickerPage(forLocation: true),
+      ),
+    );
+    if (here == null) return;
+    await controller.selectLocation(here, announce: false);
+  }
+  await controller.selectDestination(node);
 }
 
 /// Ekranı kaplayan büyük düğme: simge, kısa yazı ve TalkBack için sabit

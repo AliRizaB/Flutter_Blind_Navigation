@@ -99,12 +99,19 @@ abstract class AppStrings {
     String tripDistance,
   );
   String stairsFallback(TransitionOption option);
-  String get transitionArrivalHint;
-  List<String> floorChangeInstructions(
-    NavigationNode destination,
-    TransitionOption option, {
-    required bool repeat,
-  });
+
+  /// Asansör adımları: binme ve kat düğmesi, sonra iniş (ayrı adımlar).
+  List<String> elevatorSteps(TransitionOption option);
+
+  /// Kat değiştirme adımlarının sonu: merdiven bitince / asansörden inince
+  /// sonraki adıma geçilir ([panel]) ya da "tamam" denir.
+  String transitionDonePrompt(TransitionOption option, {bool panel = false});
+
+  /// "Sonraki adım" ile kat değişti (konum tahmini).
+  String transitionArrived(TransitionOption option);
+
+  /// Sesli kullanımda asansöre/merdivene varan adımın sonu.
+  String get transitionWalkHint;
 
   // ---------------------------------------------------------------------
   // Ana akış (HomeController)
@@ -134,16 +141,12 @@ abstract class AppStrings {
   String get notHeardRetry;
   String get notHeard;
   String get notHeardStep;
-  String get lastStep;
   String get noMoreSteps;
   String get firstStepAlready;
   String get stepPanelIntro;
   String get stepPanelIntroShort;
-  String get stairsWalkHint;
-  String get stairsWalkHintPanel;
   String get cancelled;
   String get stepPanelClosed;
-  String get waitCard;
   String get stepAsk;
   String get placesError;
 
@@ -164,16 +167,17 @@ abstract class AppStrings {
   String calibrationOdd(double meters, int steps);
 
   String pickerIntro(int count);
+  String locationPickerIntro(int count);
+  String pickerIntroShort(int count);
+  String locationPickerIntroShort(int count);
+  String locationSelected(String name);
+  String get pickLocationFirst;
   String pickerPreview(String name, int? floor);
 
   String continuing(NavigationNode target);
   String continuingVia(NavigationNode target, TransitionOption option);
   String stepCount(int n);
-  String stepSentence(int index, String line);
   String stepTitle(int number, int total);
-  String stepRangeTitle(int first, int last, int total);
-  String get floorChangeTitle;
-  String stairsLine(String guidance);
 
   String notFound(String spoken);
   String ambiguousSame(String spoken, int count);
@@ -189,8 +193,6 @@ abstract class AppStrings {
   String alreadyThere(String name);
   String arrived(String name, [DoorSide? door]);
   String location(String name);
-  String stairsDonePrompt(TransitionOption option, {bool panel = false});
-  String stairsArrived(NavigationNode node);
   String locationEstimated(String name);
   String places(List<String> names);
   String remaining(String name, String distance);
@@ -240,7 +242,7 @@ abstract class AppStrings {
   String get locUnverified;
   String get locChecking;
   String locVerified(String name);
-  String locEstimatedStairs(String name);
+  String locEstimated(String name);
   String get locUnknownTag;
   String get locDbError;
   String get nfcSectionTitle;
@@ -284,6 +286,9 @@ abstract class AppStrings {
   String get pickFromListHint;
 
   String get pickerTitle;
+  String get locationPickerTitle;
+  String get pickLocation;
+  String get pickLocationHint;
   String get back;
   String get loadingPlaces;
   String get floorUnknownTitle;

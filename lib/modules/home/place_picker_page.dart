@@ -9,7 +9,9 @@ import 'package:flutter_blind_navigation/routing/floor_transition.dart';
 import 'package:flutter_blind_navigation/theme/app_theme.dart';
 
 /// Mikrofon kullanmadan hedef seçme listesi ("Manuel Konum Seç" /
-/// "Listeden hedef seç").
+/// "Listeden hedef seç") ya da ([forLocation]) bulunulan yeri seçme
+/// listesi (yalnızca kartı bağlı yerler). Hedef listesinin başında
+/// "Konumumu listeden seç" satırı konum listesini açar.
 ///
 /// TalkBack kapalıyken liste sesle anlatılır: açılınca kaç yer olduğu ve
 /// nasıl seçileceği söylenir; bir yere ilk dokunuş adını okur, aynı yere
@@ -21,7 +23,10 @@ import 'package:flutter_blind_navigation/theme/app_theme.dart';
 /// noktaları da listede görünür. Etiketsiz ara noktalar listelenmez.
 /// Seçilen yer bu sayfanın sonucu olarak döner; rotayı ana ekran başlatır.
 class PlacePickerPage extends StatefulWidget {
-  const PlacePickerPage({super.key});
+  /// Konum listesi mi (hedef değil)?
+  final bool forLocation;
+
+  const PlacePickerPage({super.key, this.forLocation = false});
 
   @override
   State<PlacePickerPage> createState() => _PlacePickerPageState();
@@ -29,20 +34,43 @@ class PlacePickerPage extends StatefulWidget {
 
 class _PlacePickerPageState extends State<PlacePickerPage> {
   final HomeController controller = Get.find<HomeController>();
-  late final Future<List<NavigationNode>> _places = controller
-      .selectablePlaces()
-      .then((places) {
-        if (mounted && places.isNotEmpty && !controller.screenReaderOn()) {
-          controller.announce(l10n.pickerIntro(places.length));
-        }
-        return places;
-      });
+  late final Future<List<NavigationNode>> _places =
+      (widget.forLocation
+              ? controller.selectableLocations()
+              : controller.selectablePlaces())
+          .then((places) {
+            final intro = controller.listIntro(
+              places.length,
+              forLocation: widget.forLocation,
+            );
+            if (mounted &&
+                places.isNotEmpty &&
+                intro != null &&
+                !controller.screenReaderOn()) {
+              controller.announce(intro);
+            }
+            return places;
+          });
+
+  /// Hedef listesinden konum listesini açar; seçilen yer konum olur.
+  Future<void> _pickLocation() async {
+    final here = await Navigator.of(context).push<NavigationNode>(
+      MaterialPageRoute(
+        builder: (_) => const PlacePickerPage(forLocation: true),
+      ),
+    );
+    if (here == null || !mounted) return;
+    await controller.selectLocation(here);
+    setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(l10n.pickerTitle),
+        title: Text(
+          widget.forLocation ? l10n.locationPickerTitle : l10n.pickerTitle,
+        ),
         leading: IconButton(
           tooltip: l10n.back,
           icon: const Icon(Icons.arrow_back),
@@ -73,6 +101,7 @@ class _PlacePickerPageState extends State<PlacePickerPage> {
                 return _PlaceList(
                   places: places,
                   currentId: controller.currentNode.value?.id,
+                  onPickLocation: widget.forLocation ? null : _pickLocation,
                 );
               },
             ),
@@ -87,7 +116,14 @@ class _PlaceList extends StatefulWidget {
   final List<NavigationNode> places;
   final int? currentId;
 
-  const _PlaceList({required this.places, required this.currentId});
+  /// Verilirse listenin başında "Konumumu listeden seç" satırı olur.
+  final VoidCallback? onPickLocation;
+
+  const _PlaceList({
+    required this.places,
+    required this.currentId,
+    this.onPickLocation,
+  });
 
   @override
   State<_PlaceList> createState() => _PlaceListState();
@@ -113,7 +149,22 @@ class _PlaceListState extends State<_PlaceList> {
     final currentId = widget.currentId;
     final text = Theme.of(context).textTheme;
     final floors = places.map((p) => p.floor).toSet().length;
-    final children = <Widget>[];
+    final children = <Widget>[
+      if (widget.onPickLocation != null)
+        ListTile(
+          minTileHeight: 64,
+          leading: const Icon(Icons.my_location, color: AppColors.petrol),
+          title: Text(
+            l10n.pickLocation,
+            style: text.titleMedium?.copyWith(
+              color: AppColors.petrol,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          subtitle: Text(l10n.pickLocationHint),
+          onTap: widget.onPickLocation,
+        ),
+    ];
     int? lastFloor;
     var first = true;
     for (final place in places) {
