@@ -70,7 +70,7 @@ void main() {
   }
 
   test('ekran yolculuk boyunca açık tutulur, varışta bırakılır', () async {
-    await scan('Z_SAG_GIRIS');
+    await scan('Z_BATI_GIRIS');
     expect(awake, isEmpty, reason: 'yalnızca konum: yolculuk yok');
 
     await goTo('P104');
@@ -88,7 +88,7 @@ void main() {
   });
 
   test('vazgeçilince ekran bırakılır', () async {
-    await scan('Z_SAG_GIRIS');
+    await scan('Z_BATI_GIRIS');
     await goTo('P104');
     await controller.cancelNavigation();
     await settle();
@@ -96,7 +96,7 @@ void main() {
   });
 
   test('adım düğmeleri farklı titreşir; son adımda uzun titreşim', () async {
-    await scan('Z_SAG_GIRIS');
+    await scan('Z_BATI_GIRIS');
     await goTo('P104');
     haptics.clear();
 
@@ -126,7 +126,7 @@ void main() {
 
   test('"Kayboldum" düğmesi: son kart, bulunulan adım, en yakın kartlar; '
       'mikrofon açılmaz', () async {
-    await scan('Z_SAG_GIRIS');
+    await scan('Z_BATI_GIRIS');
     await goTo('P104');
     expect(tts.spoken.last, contains('Giriş kapısına'));
 
@@ -151,7 +151,7 @@ void main() {
   });
 
   test('"kayboldum" sesli komutu da çalışır', () async {
-    await scan('Z_SAG_GIRIS');
+    await scan('Z_BATI_GIRIS');
     tts.spoken.clear();
     await say('kayboldum');
     expect(tts.spoken.last, startsWith('Son okunan kart: '));
@@ -161,24 +161,30 @@ void main() {
   // v12: seçim sorusu mesafeleri zaten söyledi; seçimden sonra tanıtım
   // okunmaz, doğrudan adımlara geçilir (önceden hedef, toplam yol ve kat
   // değiştirme şekli yeniden okunuyordu).
-  test('kat değişen yolculukta seçimden sonra doğrudan adımlar okunur', () async {
-    await scan('Z_SAG_GIRIS');
-    await goTo('P214');
-    await say('merdiven');
-    final spoken = tts.spoken.last;
-    expect(
-      spoken,
-      startsWith(
-        '${l10n.stepPanelIntro} ${l10n.stepCount(2)} '
-        'Giriş kapısına',
-      ),
-    );
-    expect(spoken, isNot(contains('Toplam yol')));
-    expect(spoken, isNot(contains('Önce ')));
-    expect('7 metre (yaklaşık 11 adım)'.allMatches(spoken).length, 1);
-    // Ekrandaki özet satırı tam kalır.
-    expect(controller.routeLines.first, contains('Önce Zemin kat sağ giriş'));
-  });
+  test(
+    'kat değişen yolculukta seçimden sonra doğrudan adımlar okunur',
+    () async {
+      await scan('Z_BATI_GIRIS');
+      await goTo('P220');
+      await say('merdiven');
+      final spoken = tts.spoken.last;
+      expect(
+        spoken,
+        startsWith(
+          '${l10n.stepPanelIntro} ${l10n.stepCount(2)} '
+          'Giriş kapısına',
+        ),
+      );
+      expect(spoken, isNot(contains('Toplam yol')));
+      expect(spoken, isNot(contains('Önce ')));
+      expect('7 metre (yaklaşık 11 adım)'.allMatches(spoken).length, 1);
+      // Ekrandaki özet satırı tam kalır.
+      expect(
+        controller.routeLines.first,
+        contains('Önce Zemin kat batı merdiveni'),
+      );
+    },
+  );
 
   test('komut ayrıştırma', () {
     for (final s in ['Kayboldum', 'yolumu kaybettim', 'galiba kayboldum']) {

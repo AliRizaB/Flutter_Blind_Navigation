@@ -13,16 +13,20 @@ class BindingException implements Exception {
   String toString() => message;
 }
 
-/// Seed dosyasında etiketsiz ara nokta olmayan bir konum. Merdivenler
-/// ([cardless]) listede görünür ama kart almaz.
+/// Seed dosyasında etiketsiz ara nokta olmayan bir konum. Merdivenler ve
+/// asansörler ([cardless]) listede görünür ama kart almaz.
 class PilotLocation {
   final String key;
   final String name;
   final String? planCode;
   final int floor;
 
-  /// Merdiven: NFC kartı konmaz (tasarım). Bekleyen sayılmaz, UID bağlanmaz.
+  /// Merdiven ya da asansör: NFC kartı konmaz (tasarım). Bekleyen
+  /// sayılmaz, UID bağlanmaz.
   final bool cardless;
+
+  /// Kartsızsa türü: "merdiven" ya da "asansör".
+  final String? cardlessKind;
 
   const PilotLocation(
     this.key,
@@ -30,6 +34,7 @@ class PilotLocation {
     this.planCode,
     this.floor, {
     this.cardless = false,
+    this.cardlessKind,
   });
 
   String get describe =>
@@ -53,8 +58,8 @@ String normalizeUid(String raw) {
   return uid;
 }
 
-/// Seed dosyasındaki ara nokta olmayan konumlar (kartsız merdivenler
-/// dahil), dosyadaki sırayla.
+/// Seed dosyasındaki ara nokta olmayan konumlar (kartsız merdivenler ve
+/// asansörler dahil), dosyadaki sırayla.
 List<PilotLocation> taggableLocations(String seedSource) {
   final seed = jsonDecode(seedSource) as Map<String, dynamic>;
   return [
@@ -65,15 +70,23 @@ List<PilotLocation> taggableLocations(String seedSource) {
           raw['name'] as String,
           raw['plan_code'] as String?,
           raw['floor'] as int,
-          cardless: raw['kind'] == 'stairs',
+          cardless: _cardlessKind(raw['kind']) != null,
+          cardlessKind: _cardlessKind(raw['kind']),
         ),
   ];
 }
 
-/// Merdivene UID bağlanmaya çalışılınca verilen hata.
-BindingException _cardlessError(String key) => BindingException(
-  '"$key" bir merdiven. Merdivenlere NFC kartı konmaz; UID bağlanamaz. '
-  'Kullanıcı merdivene mesafeyle yönlendirilir ve merdiven talimatı okunur.',
+/// Kart konmayan türün Türkçe adı; kart alabilen türde `null`.
+String? _cardlessKind(Object? kind) => switch (kind) {
+  'stairs' => 'merdiven',
+  'elevator' => 'asansör',
+  _ => null,
+};
+
+/// Merdivene ya da asansöre UID bağlanmaya çalışılınca verilen hata.
+BindingException _cardlessError(String key, String kind) => BindingException(
+  '"$key" bir $kind. Merdivenlere ve asansörlere NFC kartı konmaz; UID '
+  'bağlanamaz. Kullanıcı oraya mesafeyle yönlendirilir.',
 );
 
 PilotLocation _location(List<PilotLocation> locations, String key) {
@@ -81,7 +94,8 @@ PilotLocation _location(List<PilotLocation> locations, String key) {
   if (found == null) {
     throw BindingException(
       'Bilinmeyen konum: "$key". Etiket konulacak konumlar: '
-      '${locations.map((l) => l.key).join(', ')}.',
+      '${[for (final l in locations)
+        if (l.cardlessKind == null) l.key].join(', ')}.',
     );
   }
   return found;
@@ -139,7 +153,7 @@ Map<String, String> bind(
   bool replace = false,
 }) {
   final location = _location(locations, key);
-  if (location.cardless) throw _cardlessError(key);
+  if (location.cardless) throw _cardlessError(key, location.cardlessKind!);
   final uid = normalizeUid(rawUid);
   for (final MapEntry(key: other, value: otherUid) in bindings.entries) {
     if (otherUid == uid && other != key) {
@@ -194,10 +208,11 @@ String mergeBindings(String seedSource, Map<String, String> bindings) {
   for (final node in nodes) {
     final uid = bindings[node['key']];
     if (uid == null) continue;
-    if (node['kind'] == 'stairs') {
+    final cardless = _cardlessKind(node['kind']);
+    if (cardless != null) {
       throw BindingException(
-        '"${node['key']}" bir merdiven ama bağlama dosyasında UID kaydı var. '
-        'Merdivenlere kart konmaz; kaldırın: '
+        '"${node['key']}" bir $cardless ama bağlama dosyasında UID kaydı '
+        'var. Merdivenlere ve asansörlere kart konmaz; kaldırın: '
         'dart run tool/pilot_uid.dart kaldir ${node['key']}',
       );
     }

@@ -130,7 +130,7 @@ void main() {
 
     test('İngilizce yolculuk: onay, rota ve "Where am I"', () async {
       L10n.use(AppLanguage.en);
-      await scan('Z_SAG_GIRIS');
+      await scan('Z_BATI_GIRIS');
       expect(tts.spoken.last, startsWith('Your location:'));
 
       stt.say('P104');

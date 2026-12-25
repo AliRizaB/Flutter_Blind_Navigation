@@ -44,10 +44,10 @@ void main() {
       )!;
       final direct = FieldSeed.fromJson(source);
       expect(_shape(unpacked), _shape(direct));
-      // Zemin ve 1. kat çizimleri: 57 nokta, 58 çift yönlü satır = 116 yönlü
+      // Yeni harita (batı/doğu): 64 nokta, 72 çift yönlü satır = 144 yönlü
       // kenar.
-      expect(unpacked.nodes, hasLength(58));
-      expect(unpacked.connections, hasLength(118));
+      expect(unpacked.nodes, hasLength(64));
+      expect(unpacked.connections, hasLength(144));
       expect({
         for (final n in unpacked.nodes)
           if (n.nfcUid != null) n.key: n.nfcUid,

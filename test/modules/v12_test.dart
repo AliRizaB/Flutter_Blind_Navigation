@@ -68,23 +68,35 @@ void main() {
         'adımlardır', () async {
       // Bütün yürüyüş adımları "kısa" sayılsın: birleşme en geniş hâliyle.
       controller.shortStepLimit = 1000;
-      await scan('Z_SAG_GIRIS');
-      await goTo('P214');
+      await scan('Z_BATI_GIRIS');
+      await goTo('P220');
       await say('asansör');
 
       expect(controller.routeStatus.value, RouteStatus.found);
-      expect(controller.stepPanelTitle.value, '1. adım / 3');
-      expect(controller.stepPanelText.value, contains('Zemin kat sağ asansör'));
+      // Yeni haritada asansöre iki yürüyüş var (girişin 2 m ilerisi, sola
+      // 7 m). Asansöre varan adım tek başınadır: 2 m'lik adım ona eklenmez
+      // (önceki haritada tek 7 m yürüyüştü: 3 adım).
+      expect(controller.stepPanelTitle.value, '1. adım / 4');
+      expect(controller.stepPanelText.value, contains('2 metre'));
+      expect(controller.stepPanelText.value, isNot(contains('asansör')));
+
+      await controller.nextStep();
+      await settle();
+      expect(controller.stepPanelTitle.value, '2. adım / 4');
+      expect(
+        controller.stepPanelText.value,
+        contains('Zemin kat batı asansör'),
+      );
       expect(controller.stepPanelText.value, isNot(contains('Asansörü')));
 
       await controller.nextStep();
       await settle();
-      expect(controller.stepPanelTitle.value, '2. adım / 3');
+      expect(controller.stepPanelTitle.value, '3. adım / 4');
       expect(controller.stepPanelText.value, startsWith('Asansörü çağırın'));
 
       await controller.nextStep();
       await settle();
-      expect(controller.stepPanelTitle.value, '3. adım / 3');
+      expect(controller.stepPanelTitle.value, '4. adım / 4');
       expect(controller.stepPanelText.value, contains('kapı açılınca inin'));
       // Konum, "Sonraki" denene kadar zemin katta kalır.
       expect(controller.currentNode.value!.floor, 0);
@@ -93,7 +105,7 @@ void main() {
 
   group('ekran tanıtımı (geliştirici seçeneği)', () {
     Future<String> startTrip() async {
-      await scan('Z_SAG_GIRIS');
+      await scan('Z_BATI_GIRIS');
       await goTo('P104');
       return tts.spoken.last;
     }
@@ -146,17 +158,20 @@ void main() {
       final locations = await controller.selectableLocations();
       expect(locations, isNotEmpty);
       expect(locations.every((n) => n.nfcId != null), isTrue);
-      expect(locations.map((n) => n.key), containsAll(['Z_SAG_GIRIS', 'P104']));
+      expect(
+        locations.map((n) => n.key),
+        containsAll(['Z_BATI_GIRIS', 'P104']),
+      );
     });
 
     test('seçilen yer tahmini konum olur; ilk okunan kart doğrular', () async {
       final here = (await controller.selectableLocations()).firstWhere(
-        (n) => n.key == 'Z_SAG_GIRIS',
+        (n) => n.key == 'Z_BATI_GIRIS',
       );
       await controller.selectLocation(here);
       await settle();
 
-      expect(controller.currentNode.value!.key, 'Z_SAG_GIRIS');
+      expect(controller.currentNode.value!.key, 'Z_BATI_GIRIS');
       expect(controller.locationStatus.value, LocationStatus.estimated);
       expect(tts.spoken.last, l10n.locationSelected(here.name));
 
@@ -171,7 +186,7 @@ void main() {
 
     test('yolculuk sürerken konum seçilirse rota oradan yeniden '
         'hesaplanır', () async {
-      await scan('Z_SAG_GIRIS');
+      await scan('Z_BATI_GIRIS');
       await goTo('P114');
       final here = (await controller.selectableLocations()).firstWhere(
         (n) => n.key == 'P104',
@@ -197,8 +212,9 @@ void main() {
       await tester.pumpAndSettle();
 
       Future<void> pick(String text) async {
+        // Yeni haritada liste uzun (36 yer): öğe kaydırılınca kurulur.
+        await tester.scrollUntilVisible(find.textContaining(text), 200);
         final tile = find.textContaining(text).first;
-        await tester.scrollUntilVisible(tile, 200);
         // TalkBack kapalı: ilk dokunuş adı okur, ikincisi seçer.
         await tester.tap(tile);
         await tester.pumpAndSettle();
@@ -215,8 +231,8 @@ void main() {
       expect(find.text(l10n.locationPickerTitle), findsOneWidget);
       expect(tts.spoken, contains(l10n.pickLocationFirst));
 
-      await pick('Sağ giriş');
-      expect(controller.currentNode.value?.key, 'Z_SAG_GIRIS');
+      await pick('Batı giriş');
+      expect(controller.currentNode.value?.key, 'Z_BATI_GIRIS');
       expect(controller.locationStatus.value, LocationStatus.estimated);
       expect(controller.destination.value?.key, 'P104');
       expect(controller.routeStatus.value, RouteStatus.found);

@@ -81,6 +81,8 @@ class EnStrings extends AppStrings {
     final english = switch (side) {
       'sağ' => 'Right',
       'sol' => 'Left',
+      'batı' => 'West',
+      'doğu' => 'East',
       _ => _cap(side),
     };
     return '$english ${label.toLowerCase()}';
@@ -116,6 +118,9 @@ class EnStrings extends AppStrings {
   @override
   String get arrivalHintStairs =>
       'There is no card here; you are at the top of the stairs.';
+  @override
+  String get arrivalHintElevator =>
+      'There is no card here; you are at the elevator.';
   @override
   String get arrivalHintUnbound =>
       'This point has no card yet; arrival cannot be confirmed.';
@@ -643,6 +648,8 @@ class EnStrings extends AppStrings {
   String get youAreHere => 'You are here';
   @override
   String get stairsNoCard => 'Stairs (no card)';
+  @override
+  String get elevatorNoCard => 'Elevator (no card)';
   @override
   String get tagNotBound => 'Card not set up yet';
 }

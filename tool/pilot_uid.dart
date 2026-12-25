@@ -71,9 +71,9 @@ int _run(List<String> args) {
       final uid = bindings[l.key];
       final state = l.cardless
           ? uid == null
-                ? 'KARTSIZ (merdiven)'
-                : 'KARTSIZ (merdiven) — eski UID $uid kayıtlı; kaldırın: '
-                      'dart run tool/pilot_uid.dart kaldir ${l.key}'
+                ? 'KARTSIZ (${l.cardlessKind})'
+                : 'KARTSIZ (${l.cardlessKind}) — eski UID $uid kayıtlı; '
+                      'kaldırın: dart run tool/pilot_uid.dart kaldir ${l.key}'
           : uid ?? 'BEKLİYOR';
       stdout.writeln('${l.describe}: $state');
     }
@@ -82,7 +82,7 @@ int _run(List<String> args) {
     stdout.writeln(
       '$bound/${cards.length} kartlı konumun etiketi bağlı, '
       '${cards.length - bound} kart bekliyor; '
-      '${locations.length - cards.length} merdiven kartsız.',
+      '${locations.length - cards.length} merdiven/asansör kartsız.',
     );
     return 0;
   }

@@ -75,8 +75,9 @@ of work, and what we suggest doing next.
      offers only the **nearest stairs and the nearest elevator**, without
      their names: *"Merdivenle mi, asansörle mi gitmek istersiniz? Merdiven:
      7 metre uzakta. Asansör: …"*. Say *"merdiven"* or *"asansör"*,
-     or tap one of the two buttons. If only one kind is usable (e.g. the
-     elevator card isn't bound), the nearest one is used without asking. The
+     or tap one of the two buttons. Stairs and elevators have no cards, so
+     both are always offered; if only one kind exists, the nearest one is
+     used without asking. The
      route summary then gives the **whole trip** (both floors): *"Toplam yol
      37,7 metre; arada merdivenle kat değiştireceksiniz. Önce …
      noktasına gidin: 7 metre."*
@@ -84,8 +85,8 @@ of work, and what we suggest doing next.
        elevator come two steps, *"Asansörü çağırın, binin ve 1. kat
        düğmesine basın."* and *"Asansör 1. katta durup kapı açılınca inin.
        İnince sonraki adıma geçin."*; "Sonraki" then continues from the
-       elevator on the new floor (estimated location). Its card is
-       optional.
+       elevator on the new floor (estimated location). Elevators have no
+       card (by design).
      - **Stairs (no card, by design):** the route leads to the stairs by
        distance; that step ends with *"Varınca "tamam" deyin."* (nothing
        with the step screen open). After "tamam" the stairs' own instruction is a **separate
@@ -270,7 +271,29 @@ stay identical to `tool/field_seed.json` (a test checks this).
 
 ---
 
-## 4. Prototype v12 updates
+## 4. New map (batı/doğu), after v12
+
+- **New A Blok map** ([docs/pilot_a_blok.md](pilot_a_blok.md)): 64 points
+  (34 ground floor, 30 first floor), 72 two-way connections. The drawing
+  says west/east (batı/doğu) instead of right/left, so the keys were renamed
+  (`Z_SAG_GIRIS` → `Z_BATI_GIRIS`, ...). **Phones with v12 data must clear
+  the app data** (`adb shell pm clear ...`); the loader stops with a clear
+  error otherwise.
+- **28 carded places:** both entrances, the 21 ground-floor rooms (P105 is
+  an electrical room and only a waypoint) and 5 first-floor rooms (P202,
+  P209, P213, P220, P222). Their UIDs are in `tool/pilot_uids.json`.
+- **Elevators have no cards either** (like the stairs). Both are always
+  offered for a floor change; the tools and the loader refuse an elevator
+  UID. Reaching the elevator: *"Burada kart yok; asansörün önüne
+  geldiniz."*
+- **Straight walks are not split at carded doors.** Every door now has a
+  card; a walk past P101–P103 to P104 is one step ("13,8 metre"), not one
+  step per door.
+- **Search:** "merdiven" no longer matches "Kazım Mert" (stairs/elevator
+  words only match stairs/elevator names). "Koç", "Turan" and "Burçin" ask
+  which room.
+
+## 5. Prototype v12 updates
 
 Changes from the field test feedback.
 
@@ -336,7 +359,7 @@ Changes from the field test feedback.
   with the new map and its UIDs. TalkBack reading (feedback 9) needs a phone
   test.
 
-## 5. Prototype v11 updates
+## 6. Prototype v11 updates
 
 - **Trip intro no longer repeats step 1.** A floor-change trip starts with
   *"P214 1. katta. Toplam yol 37,7 metre (yaklaşık 58 adım); arada
@@ -386,7 +409,7 @@ Changes from the field test feedback.
 - **Shared code:** one `MicButton` for layouts B/C and the step screen, one
   graph loader (`_graph()`), one mic-stop helper (`_stopListening`).
 
-## 6. Prototype v10 updates
+## 7. Prototype v10 updates
 
 - **Screen stays on during a trip** (`ScreenAwake`, `wakelock_plus`): on
   Android NFC cards are read only while the screen is on. Released on
@@ -414,7 +437,7 @@ Changes from the field test feedback.
 - **iOS compatibility:** new code only uses packages that support iOS.
   Still open: NFC UID on iOS and the Info.plist usage texts (section 5).
 
-## 7. Prototype v9 updates
+## 8. Prototype v9 updates
 
 - **Step screen:** large "Önceki adım" (left half) / "Sonraki adım" (right
   half) buttons and a "Kapat" button on top; opens at trip start and is
@@ -435,7 +458,7 @@ Changes from the field test feedback.
   choices in a full-screen popup with "Vazgeç". B and C hide technical
   details (card UID, scan state) and only warn when NFC is off.
 
-## 8. Earlier updates
+## 9. Earlier updates
 
 **Build and device**
 - Fixed the Android build (removed the `kotlinOptions` block that Kotlin 2.4 rejects).
@@ -474,7 +497,7 @@ Changes from the field test feedback.
 
 ---
 
-## 9. Known limitations
+## 10. Known limitations
 
 - **Turns ignore which way the user faces.** Each path has one fixed
   instruction, so a C → B → A route says "geri dönün" twice. See the compass
@@ -489,7 +512,7 @@ Changes from the field test feedback.
 
 ---
 
-## 10. Suggested next steps
+## 11. Suggested next steps
 
 In priority order:
 

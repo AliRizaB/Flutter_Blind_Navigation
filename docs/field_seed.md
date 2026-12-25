@@ -34,12 +34,12 @@ verisi yüklemek için kullanılır. Release sürümünde hiçbir şey yapmaz.
 |---|---|---|
 | `key` | evet | Noktanın sabit kimliği. Veritabanına (`node_key`) yazılır; nokta bununla tanınır, UID değişse de aynı kalır. Dosyada tekil olmalı. |
 | `name` | evet | Kullanıcının sesle söyleyeceği ad. Dosyada ve veritabanındaki diğer noktalarda tekil olmalı. |
-| `nfc_uid` | hayır | Etiketin UID'si; uygulamanın debug günlüğündeki `[NFC] ... Eşleştirme UID: ...` satırından **birebir** kopyalanmalı. Dosyada tekil olmalı. Yoksa nokta etiketsiz yüklenir (etiket sonra bağlanır). `waypoint` ve `stairs` noktalarında olamaz. |
+| `nfc_uid` | hayır | Etiketin UID'si; uygulamanın debug günlüğündeki `[NFC] ... Eşleştirme UID: ...` satırından **birebir** kopyalanmalı. Dosyada tekil olmalı. Yoksa nokta etiketsiz yüklenir (etiket sonra bağlanır). `waypoint`, `stairs` ve `elevator` noktalarında olamaz. |
 | `floor` | evet | Kat, tam sayı. Zemin kat `0`. |
 | `door_number` | hayır | Kapı numarası, **metin** olarak (tırnak içinde): `"0102"`, `"B-12"`. |
 | `arrival_note` | hayır | Etiket okutulunca ("Konumunuz: …") ve hedefe varınca ad ile birlikte okunan ek not veya uyarı ("Dikkat: kapı ağır"). |
 | `plan_code` | hayır | Kat planındaki kod (ör. `MA-Z-4`); yalnızca referans, okunmaz. |
-| `kind` | hayır* | `room`, `entrance`, `elevator`, `stairs`, `waypoint`. `waypoint` etiketsiz ara noktadır: UID alamaz, sesli hedef olamaz. `stairs` kartsızdır (tasarım): UID alamaz, kart bekleyen konum sayılmaz; rota merdivenin önüne mesafeyle varır ve kullanıcı "tamam" deyince diğer kattan devam eder. |
+| `kind` | hayır* | `room`, `entrance`, `elevator`, `stairs`, `waypoint`. `waypoint` etiketsiz ara noktadır: UID alamaz, sesli hedef olamaz. `stairs` ve `elevator` kartsızdır (tasarım): UID alamaz, kart bekleyen konum sayılmaz; rota merdivenin/asansörün önüne mesafeyle varır ve kullanıcı "tamam" deyince diğer kattan devam eder. |
 | `facing` | hayır* | Kullanıcı türün tarif ettiği duruştayken ("kapıya sırtınızı verin") baktığı plan yönü, 0–359. |
 | `transition` | hayır | Yalnızca `elevator`/`stairs`: aynı asansörün/merdivenin katlardaki noktalarını bağlayan grup adı (katta bir tane). |
 | `stairs_guidance` | hayır | Yalnızca `stairs`: merdivenin önüne varınca okunan talimat (basamak sayısı, sahanlık dönüşü), ör. `"Önünüzde 10 basamak var. Çıktıktan sonra sağa dönüp 1 adım ilerleyin, tekrar sağa dönüp 10 basamak daha çıkın."`. Her katın merdiveni kendi yönünü (çıkış/iniş) taşır. Verildiyse boş olamaz. Yoksa genel cümle okunur: "Merdivenden yukarı çıkın ve 1. kata gelin." |
@@ -145,7 +145,7 @@ dosyada verilirse yükleme reddedilir.
   aynı UID'yi taşıyorsa benimsenir). Aynı dosyayı tekrar yüklemek kayıt
   çoğaltmaz; değişen alanlar (ad, UID, kat, kapı numarası, varış notu, tür,
   duruş, geçiş, merdiven talimatı, mesafe, yön) güncellenir. Dosyada UID yoksa
-  bağ kaldırılır (merdivenlerin eski kart bağları da böyle kalkar).
+  bağ kaldırılır (merdivenlerin ve asansörlerin eski kart bağları da böyle kalkar).
 - Eski iki noktalı yöntemde nokta NFC UID ile tanınır.
 - Bir UID dosyadaki noktalar arasında yer değiştirebilir. Dosyada olmayan bir
   kayda bağlı UID'yi başka noktaya vermek reddedilir.
@@ -161,7 +161,7 @@ dosyada verilirse yükleme reddedilir.
   olmayan noktaya bağlantı; sıfır/negatif/metin mesafe; geçersiz yön; tam sayı
   olmayan kat; sayı olarak yazılmış kapı numarası; bilinmeyen alan adı;
   `<...>` yer tutucuları; veritabanında başka UID'ye kayıtlı aynı ad; ara
-  noktada veya merdivende `nfc_uid`; merdiven dışında `stairs_guidance`.
+  noktada, merdivende veya asansörde `nfc_uid`; merdiven dışında `stairs_guidance`.
 - Eski iki noktalı yöntem yalnızca adı yönetir; çok noktalı dosyadan gelen kat
   ve kapı numarasını silmez.
 

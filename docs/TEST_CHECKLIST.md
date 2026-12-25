@@ -196,13 +196,13 @@ flutter run --debug -d <PHONE_ID> --dart-define-from-file=build\field_seed.defin
 | # | Do / Say | Expected | ✓ |
 |---|---|---|---|
 | 11.1 | Start any trip and tap **Sonraki adım** | No "1. adım", "2. adım" in speech; the screen title still shows "2. adım / N"; no "Bu son adım" | ☐ |
-| 11.2 | A blok: Sağ giriş → P104 | *"Toplam 2 adım."* (the short 2,5 m turn is joined with the next step); the screen shows 2 numbered steps | ☐ |
+| 11.2 | A blok: Batı giriş → P104 | *"Toplam 2 adım."* (the short 2,5 m turn is joined with the next step); the screen shows 2 numbered steps | ☐ |
 | 11.3 | Mid-trip, say *"Tekrar et"* | Only the current step is read again | ☐ |
 | 11.4 | Ask for a room on the other floor, say *"asansör"* | Right after the choice: *"Adım ekranı açıldı… Toplam 3 adım."* + step 1; no second intro | ☐ |
 | 11.5 | Walk to the elevator, tap **Sonraki adım** | *"Asansörü çağırın, binin ve 1. kat düğmesine basın."* | ☐ |
 | 11.6 | Tap **Sonraki adım** in the elevator | *"Asansör 1. katta durup kapı açılınca inin. İnince sonraki adıma geçin."* | ☐ |
 | 11.7 | Get out, tap **Sonraki adım** | *"Asansörle 1. kata geldiniz."* + the next walk step; screen shows "Tahmini konum"; the next card confirms it | ☐ |
-| 11.8 | Say *"sağ girişe gitmek istiyorum"* | Only *"Sağ giriş"* is asked; no stairs/elevator | ☐ |
+| 11.8 | Say *"batı girişe gitmek istiyorum"* | Only *"Batı giriş"* is asked; no stairs/elevator | ☐ |
 | 11.9 | Without scanning a card, **Listeden hedef seç** → pick a place | *"Önce bulunduğunuz yeri seçin."*; the location list opens (carded places only); after picking, the route starts from there as "Tahmini konum" | ☐ |
 | 11.10 | In the destination list, tap **Konumumu listeden seç** | The location list opens; the chosen place becomes the (estimated) location | ☐ |
 | 11.12 | Debug menu → **Ekran tanıtımı** → Kısa, then Tanıtma; start a trip and open **Listeden hedef seç** each time | Kısa: *"Adım ekranı açıldı."* / *"Hedef listesi, N yer."*. Tanıtma: no description, the trip starts with *"Toplam N adım."*; the list opens silently. The choice survives an app restart | ☐ |

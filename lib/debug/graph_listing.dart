@@ -27,7 +27,7 @@ CardState cardStateOf(NavigationNode n) {
 }
 
 /// Özet: nokta sayısı (kartlı / kart bekleyen / ara nokta / kartsız
-/// merdiven) ve bağlantı sayısı.
+/// merdiven ve asansör) ve bağlantı sayısı.
 String describeGraphSummary(
   List<NavigationNode> nodes,
   List<NodeConnections> connections,
@@ -37,7 +37,7 @@ String describeGraphSummary(
   final tagged = nodes.where((n) => n.nfcId != null).length;
   final unbound = nodes.length - waypoints - stairs - tagged;
   return 'Noktalar: ${nodes.length} ($tagged kartlı, $unbound kart '
-      'bekliyor, $stairs kartsız merdiven, $waypoints ara nokta). '
+      'bekliyor, $stairs kartsız merdiven/asansör, $waypoints ara nokta). '
       'Bağlantılar: ${connections.length}.';
 }
 
@@ -55,7 +55,7 @@ String describeNode(NavigationNode n) {
     else if (n.nfcId != null)
       'UID ${n.nfcId}'
     else if (n.isCardless)
-      'kartsız merdiven'
+      n.kind == NodeKind.elevator ? 'kartsız asansör' : 'kartsız merdiven'
     else
       'KART BAĞLANMAMIŞ',
     if (n.doorNumber != null) 'kapı ${n.doorNumber}',

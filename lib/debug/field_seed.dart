@@ -537,6 +537,9 @@ SeedNode? _parseNode(Object? raw, String where, List<String> errors) {
   if (kind == NodeKind.stairs && raw['nfc_uid'] != null) {
     errors.add('$label: merdivenlere NFC kartı konmaz; "nfc_uid" olamaz.');
   }
+  if (kind == NodeKind.elevator && raw['nfc_uid'] != null) {
+    errors.add('$label: asansörlere NFC kartı konmaz; "nfc_uid" olamaz.');
+  }
   if (errors.length != before) return null;
   return SeedNode(
     key: key!,
@@ -794,6 +797,8 @@ String _tagLabel(SeedNode n) => n.nfcUid != null
     ? 'etiketsiz ara nokta'
     : n.kind == NodeKind.stairs
     ? 'kartsız merdiven'
+    : n.kind == NodeKind.elevator
+    ? 'kartsız asansör'
     : 'etiket bağlı değil';
 
 /// [seed]'i veritabanına yazar; aynı veriyi tekrar yazmak kayıt çoğaltmaz.
@@ -1077,13 +1082,14 @@ Future<FieldSeedReport> applyFieldSeed(
     );
   }
 
-  // Ara noktalar ve merdivenler kartsızdır (tasarım); bekleyen sayılmaz.
+  // Ara noktalar, merdivenler ve asansörler kartsızdır (tasarım); bekleyen
+  // sayılmaz.
   final taggable = seed.nodes.where(
     (n) =>
         n.hasDetails &&
         n.kind != null &&
         n.kind != NodeKind.waypoint &&
-        n.kind != NodeKind.stairs,
+        !n.kind!.isTransition,
   );
   return FieldSeedReport(
     lines: lines,

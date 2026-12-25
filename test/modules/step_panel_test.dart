@@ -70,7 +70,7 @@ void main() {
     test('yolculuğun başında açılır; "Sonraki" ve "Önceki" düğmeleri "tamam" '
         've "önceki" gibidir', () async {
       expect(controller.stepPanelOpen.value, isFalse);
-      await scan('Z_SAG_GIRIS');
+      await scan('Z_BATI_GIRIS');
       await goTo('P104');
 
       expect(controller.stepPanelOpen.value, isTrue);
@@ -109,7 +109,7 @@ void main() {
 
     test('kapatılınca yolculuk sürer; kart okununca kendiliğinden açılmaz, '
         '"Adım ekranı" ile yeniden açılır', () async {
-      await scan('Z_SAG_GIRIS');
+      await scan('Z_BATI_GIRIS');
       await goTo('P114');
       expect(controller.stepPanelOpen.value, isTrue);
 
@@ -135,8 +135,8 @@ void main() {
     test(
       'merdivende "Sonraki adım": önce talimat, sonra kat değişimi',
       () async {
-        await scan('Z_SAG_GIRIS');
-        await goTo('P214');
+        await scan('Z_BATI_GIRIS');
+        await goTo('P220');
         await say('merdiven');
         expect(controller.stepPanelOpen.value, isTrue);
         expect(controller.stepPanelTitle.value, '1. adım / 2');
@@ -145,11 +145,11 @@ void main() {
         await settle();
         expect(controller.stepPanelTitle.value, '2. adım / 2');
         expect(controller.stepPanelText.value, contains('basamak'));
-        expect(controller.currentNode.value!.key, 'Z_SAG_GIRIS');
+        expect(controller.currentNode.value!.key, 'Z_BATI_GIRIS');
 
         await controller.nextStep();
         await settle();
-        expect(controller.currentNode.value!.key, 'K1_SAG_ORTA_MERDIVEN');
+        expect(controller.currentNode.value!.key, 'K1_BATI_MERDIVEN');
         expect(controller.locationStatus.value, LocationStatus.estimated);
         expect(controller.stepPanelOpen.value, isTrue);
       },
@@ -157,38 +157,46 @@ void main() {
 
     // v12: asansör merdiven gibi kartsız ilerler: binme ve iniş ayrı
     // adımlardır; inişten sonra "Sonraki" üst kattaki adımlara geçer.
-    test('asansörde binme ve iniş ayrı adımlar; "Sonraki" kat değiştirir', () async {
-      await scan('Z_SAG_GIRIS');
-      await goTo('P214');
-      await say('asansör');
-      await scan('Z_SAG_ASANSOR');
-      expect(controller.routeStatus.value, RouteStatus.found);
-      expect(controller.stepPanelTitle.value, '1. adım / 2');
-      expect(controller.stepPanelText.value, contains('Asansörü çağırın'));
+    // Önceden asansör kartı okutulup binme adımından başlanıyordu; yeni
+    // haritada asansör kartsız: asansöre iki yürüyüş adımıyla varılır.
+    test(
+      'asansörde binme ve iniş ayrı adımlar; "Sonraki" kat değiştirir',
+      () async {
+        await scan('Z_BATI_GIRIS');
+        await goTo('P220');
+        await say('asansör');
+        expect(controller.routeStatus.value, RouteStatus.found);
+        await controller.nextStep();
+        await settle();
+        await controller.nextStep();
+        await settle();
+        expect(controller.stepPanelTitle.value, '3. adım / 4');
+        expect(controller.stepPanelText.value, contains('Asansörü çağırın'));
 
-      await controller.nextStep();
-      await settle();
-      expect(controller.stepPanelText.value, contains('kapı açılınca inin'));
-      expect(tts.spoken.last, endsWith('İnince sonraki adıma geçin.'));
-      expect(controller.currentNode.value!.key, 'Z_SAG_ASANSOR');
+        await controller.nextStep();
+        await settle();
+        expect(controller.stepPanelText.value, contains('kapı açılınca inin'));
+        expect(tts.spoken.last, endsWith('İnince sonraki adıma geçin.'));
+        expect(controller.currentNode.value!.key, 'Z_BATI_GIRIS');
 
-      await controller.nextStep();
-      await settle();
-      expect(controller.currentNode.value!.key, 'K1_SAG_ASANSOR');
-      expect(controller.locationStatus.value, LocationStatus.estimated);
-      expect(tts.spoken.last, startsWith('Asansörle 1. kata geldiniz.'));
-      expect(controller.stepPanelOpen.value, isTrue);
-    });
+        await controller.nextStep();
+        await settle();
+        expect(controller.currentNode.value!.key, 'K1_BATI_ASANSOR');
+        expect(controller.locationStatus.value, LocationStatus.estimated);
+        expect(tts.spoken.last, startsWith('Asansörle 1. kata geldiniz.'));
+        expect(controller.stepPanelOpen.value, isTrue);
+      },
+    );
 
     test('onay düğmeleri ve "Vazgeç"', () async {
-      await scan('Z_SAG_GIRIS');
+      await scan('Z_BATI_GIRIS');
       await say('P104');
       expect(controller.routeStatus.value, RouteStatus.confirming);
       await controller.answerConfirm(false);
       await settle();
       expect(controller.routeStatus.value, RouteStatus.cancelled);
 
-      await say('P214');
+      await say('P220');
       await controller.answerConfirm(true);
       await settle();
       expect(controller.routeStatus.value, RouteStatus.chooseTransition);
@@ -242,7 +250,7 @@ void main() {
     }
 
     Future<void> startRoute(WidgetTester tester) async {
-      nfc.reportTag(testUids['Z_SAG_GIRIS']!);
+      nfc.reportTag(testUids['Z_BATI_GIRIS']!);
       await tester.pumpAndSettle();
       stt.say('P104');
       await tester.pumpAndSettle();
@@ -321,9 +329,9 @@ void main() {
       // NFC kimliği gibi ayrıntılar yok.
       expect(find.textContaining('Okunan etiket'), findsNothing);
 
-      nfc.reportTag(testUids['Z_SAG_GIRIS']!);
+      nfc.reportTag(testUids['Z_BATI_GIRIS']!);
       await tester.pumpAndSettle();
-      stt.say('P214');
+      stt.say('P220');
       await tester.pumpAndSettle();
       expect(find.text('Evet'), findsOneWidget);
       expect(find.text('Hayır'), findsOneWidget);
@@ -355,7 +363,7 @@ void main() {
         expect(find.text(label), findsOneWidget);
       }
 
-      nfc.reportTag(testUids['Z_SAG_GIRIS']!);
+      nfc.reportTag(testUids['Z_BATI_GIRIS']!);
       await tester.pumpAndSettle();
       stt.say('P104');
       await tester.pumpAndSettle();

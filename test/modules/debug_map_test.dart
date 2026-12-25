@@ -81,8 +81,15 @@ void main() {
         return math.sqrt(math.pow(p.x - q.x, 2) + math.pow(p.y - q.y, 2));
       }
 
-      // Sağ giriş → asansör 7 m (tek bağlantı).
-      expect(dist('Z_SAG_GIRIS', 'Z_SAG_ASANSOR'), closeTo(7, 1e-9));
+      // Batı giriş → asansör: 2 m ilerisi, sonra dik 7 m.
+      expect(dist('Z_BATI_ASANSOR_YOLU', 'Z_BATI_ASANSOR'), closeTo(7, 1e-9));
+      expect(dist('Z_BATI_GIRIS', 'Z_BATI_GIRIS_ILERISI'), closeTo(4.5, 1e-9));
+      // Asansör yolu noktası çizimde giriş ile girişin ilerisi arasında
+      // (2,5 m) kalır, ama grafikte ilerisine bağlı değil (bkz. rapor).
+      expect(
+        dist('Z_BATI_ASANSOR_YOLU', 'Z_BATI_GIRIS_ILERISI'),
+        closeTo(2.5, 1e-9),
+      );
     });
   });
 
@@ -93,9 +100,13 @@ void main() {
 
     setUp(() async {
       final log = <String>[];
+      // Sahada bütün kartlar bağlı; kart bekleyen rengini göstermek için
+      // P101'in bağı çıkarılır.
       Get.put<DatabaseService>(
         FakeDatabaseService(
-          FakeDatabase(await pilotTables(uids: fieldTestUids)),
+          FakeDatabase(
+            await pilotTables(uids: {...fieldTestUids}..remove('P101')),
+          ),
         ),
       );
       Get.put<TtsService>(FakeTts(log));
@@ -109,61 +120,63 @@ void main() {
     });
     tearDown(Get.reset);
 
-    test('seçilebilen yerler: 17 konum, ara noktalar yok; kart durumu '
+    test('seçilebilen yerler: 36 konum, ara noktalar yok; kart durumu '
         'renkleri', () {
-      expect(debug.places, hasLength(17));
+      expect(debug.places, hasLength(36));
       expect(debug.places.where((n) => n.isWaypoint), isEmpty);
       expect(cardStateOf(byKey['P104']!), CardState.ready);
-      expect(cardStateOf(byKey['Z_P118']!), CardState.needsCard);
-      expect(cardStateOf(byKey['Z_SAG_ORTA_MERDIVEN']!), CardState.noCard);
+      expect(cardStateOf(byKey['P101']!), CardState.needsCard);
+      expect(cardStateOf(byKey['Z_BATI_MERDIVEN']!), CardState.noCard);
+      // Asansörler de kartsız (kırmızı).
+      expect(cardStateOf(byKey['K1_DOGU_ASANSOR']!), CardState.noCard);
     });
 
     test('"Neredesiniz?" + "Nereye?": kart okutmadan rota; harita konum, '
         'hedef ve rotayı işaretler', () async {
-      debug.simStart.value = byKey['Z_SAG_GIRIS'];
+      debug.simStart.value = byKey['Z_BATI_GIRIS'];
       debug.simTarget.value = byKey['P104'];
       await debug.runSimulation();
       await settle();
 
-      expect(home.currentNode.value!.key, 'Z_SAG_GIRIS');
+      expect(home.currentNode.value!.key, 'Z_BATI_GIRIS');
       expect(home.locationStatus.value, LocationStatus.verified);
       expect(home.routeStatus.value, RouteStatus.found);
       expect(home.routeLines.first, contains('için rota hazır'));
       debug.refreshStepData();
-      expect(debug.hereId.value, byKey['Z_SAG_GIRIS']!.id);
+      expect(debug.hereId.value, byKey['Z_BATI_GIRIS']!.id);
       expect(debug.targetId.value, byKey['P104']!.id);
       expect(
         debug.routeIds,
-        containsAll([byKey['Z_SAG_GIRIS']!.id, byKey['P104']!.id]),
+        containsAll([byKey['Z_BATI_GIRIS']!.id, byKey['P104']!.id]),
       );
     });
 
     test('kat değişen deneme: merdiven seçilir, "tamam" ile 1. kattan '
         'devam edilir', () async {
-      await debug.debugLocate(byKey['Z_SAG_GIRIS']!);
-      await debug.debugGoTo(byKey['P214']!);
+      await debug.debugLocate(byKey['Z_BATI_GIRIS']!);
+      await debug.debugGoTo(byKey['P220']!);
       await settle();
       expect(home.routeStatus.value, RouteStatus.chooseTransition);
 
       final stairs = home.transitionOptions.firstWhere(
-        (o) => o.here.key == 'Z_SAG_ORTA_MERDIVEN',
+        (o) => o.here.key == 'Z_BATI_MERDIVEN',
       );
       await home.chooseTransition(stairs);
       await settle();
       debug.refreshStepData();
-      expect(debug.routeIds, contains(byKey['Z_SAG_ORTA_MERDIVEN']!.id));
+      expect(debug.routeIds, contains(byKey['Z_BATI_MERDIVEN']!.id));
 
       // v9: merdivenin başında bir "tamam" (merdiven talimatı okunur),
       // merdiveni bitirince bir "tamam" daha.
       await home.handleSpeech('tamam');
       await settle();
-      expect(home.currentNode.value!.key, 'Z_SAG_GIRIS');
+      expect(home.currentNode.value!.key, 'Z_BATI_GIRIS');
       await home.handleSpeech('tamam');
       await settle();
-      expect(home.currentNode.value!.key, 'K1_SAG_ORTA_MERDIVEN');
+      expect(home.currentNode.value!.key, 'K1_BATI_MERDIVEN');
       expect(home.locationStatus.value, LocationStatus.estimated);
       debug.refreshStepData();
-      expect(debug.hereId.value, byKey['K1_SAG_ORTA_MERDIVEN']!.id);
+      expect(debug.hereId.value, byKey['K1_BATI_MERDIVEN']!.id);
     });
 
     testWidgets('harita sayfası açılır: katlar, renk açıklaması, rota '
@@ -185,7 +198,7 @@ void main() {
       await tester.tap(find.widgetWithText(ChoiceChip, '1. kat'));
       await tester.pumpAndSettle();
       expect(
-        find.bySemanticsLabel(RegExp(r'^Geliştirici haritası: 28 nokta\.')),
+        find.bySemanticsLabel(RegExp(r'^Geliştirici haritası: 30 nokta\.')),
         findsOneWidget,
       );
     });

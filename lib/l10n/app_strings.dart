@@ -75,6 +75,7 @@ abstract class AppStrings {
   String arrivedFull(String name);
 
   String get arrivalHintStairs;
+  String get arrivalHintElevator;
   String get arrivalHintUnbound;
   String get arrivalHintRoom;
   String get arrivalHintPoint;
@@ -295,6 +296,7 @@ abstract class AppStrings {
   String get tapAgainToSelect;
   String get youAreHere;
   String get stairsNoCard;
+  String get elevatorNoCard;
   String get tagNotBound;
 
   // ---------------------------------------------------------------------

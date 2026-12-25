@@ -405,6 +405,8 @@ class DestinationAmbiguous extends DestinationMatch {
 /// - Asansör ve merdivenler cümlede "asansör"/"merdiven" (ya da "elevator",
 ///   "stairs") geçmiyorsa aday değildir: "sağ giriş" denince "Zemin kat sağ
 ///   giriş merdiveni" ve "Zemin kat sağ asansör" sorulmaz.
+/// - "asansör"/"merdiven" sözcükleri başka adlarla ortak kökten eşleşmez:
+///   "merdiven" denince "Kazım Mert'in odası" aday olmaz.
 /// - Eşit puanda adının bütün sözcükleri söylenen ad öne geçer: "sağ
 ///   girişe" → "Sağ giriş" (2/2), "Zemin kat sağ giriş merdiveni" (2/5)
 ///   değil.
@@ -470,8 +472,16 @@ DestinationMatch matchDestination(
         spokenNumbers.intersection(nameNumbers).isEmpty) {
       continue;
     }
+    // "merdiven"/"asansör" yalnızca merdiven/asansör adlarında sayılır:
+    // ortak kök kuralı "merdiven" ile "Mert"i eşleştiriyordu.
+    final transitionNode = node.kind?.isTransition ?? false;
     final hits = nameWords
-        .where((n) => words.any((w) => _wordMatches(w, n)))
+        .where(
+          (n) => words.any(
+            (w) =>
+                (transitionNode || !_isTransitionWord(w)) && _wordMatches(w, n),
+          ),
+        )
         .toList();
     if (hits.isEmpty) continue;
     scored.add((

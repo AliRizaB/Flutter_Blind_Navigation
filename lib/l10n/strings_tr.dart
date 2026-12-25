@@ -106,6 +106,9 @@ class TrStrings extends AppStrings {
   String get arrivalHintStairs =>
       'Burada kart yok; merdivenin başına geldiniz.';
   @override
+  String get arrivalHintElevator =>
+      'Burada kart yok; asansörün önüne geldiniz.';
+  @override
   String get arrivalHintUnbound =>
       'Bu noktanın etiketi henüz eşleştirilmedi; varış doğrulanamaz.';
   @override
@@ -631,6 +634,8 @@ class TrStrings extends AppStrings {
   String get youAreHere => 'Buradasınız';
   @override
   String get stairsNoCard => 'Merdiven (kart yok)';
+  @override
+  String get elevatorNoCard => 'Asansör (kart yok)';
   @override
   String get tagNotBound => 'Etiketi henüz eşleştirilmedi';
 }

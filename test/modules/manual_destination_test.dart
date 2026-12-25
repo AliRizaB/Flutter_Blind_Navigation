@@ -64,29 +64,45 @@ void main() {
 
       final places = await controller.selectablePlaces();
 
-      // Adlar çizimden: odalar sahipleriyle; sarı odalar ve sol merdivenler
-      // de seçilebilir (17 yer).
+      // Yeni harita (batı/doğu): 36 yer (önceden 17). Adlar çizimden:
+      // odalar sahipleriyle; merdivenler ve asansörler de seçilebilir.
       expect(places.map((p) => p.name), [
-        'P101 Doç. Dr. Metin Dinçer odası',
+        'Batı giriş',
+        'Doğu giriş',
+        "P101 Muhammed Farukh Moin ve Metin Dinçer'in odası",
+        "P102 Gökhan Güven ve Yunus Emre Turan'ın odası",
+        "P103 Mehmet Oğuzhan Kalem ve Ediz Tutsal'ın odası",
         'P104 Arş. Gör. Oğuzhan Arı odası, Arş. Gör. Burak Arslan odası',
-        'P110 Dr. Öğr. Üyesi S.M. Rasheed Jahangir odası',
-        'P111 Arş. Gör. Dr. Emre Erol odası, Dr. Öğr. Üyesi Emrullah Tan '
-            'odası',
-        'P114 Dr. Öğr. Üyesi Alpaslan Kibar odası, Doç. Dr. Faruk Dursun '
-            'odası',
-        'P118 Doç. Dr. Gökçen Turan odası, Dr. Öğr. Üyesi Ahmet Karakiraz '
-            'odası',
-        "P122 Dr. Öğr. Üyesi Mustafa Koç'un odası",
-        'Sağ giriş',
-        'Sol giriş',
-        'Zemin kat sağ asansör',
-        'Zemin kat sağ giriş merdiveni',
-        'Zemin kat sol giriş merdiveni',
-        '1. kat sağ asansör',
-        'Kat 1 sağ giriş merdiveni',
-        'Kat 1 sol giriş merdiveni',
-        'P204',
-        'P214',
+        "P106 Emrah Aydemir'in odası",
+        "P107 Büşra Alma Çallı ve Nurcan Kostak'ın odası",
+        "P108 Burçin Çetin Karabat ve Sevgi Dönmez Maç'ın odası",
+        "P109 Şule Aydın Turan ve Semih Okutan'ın odası",
+        "P110 Rasheed Jahangir'in odası",
+        "P111 Emre Erol ve Emrullah Tan'ın odası",
+        "P112 Samet Güner'in odası",
+        "P113 Filiz Konuk ve Çağla Ediz'in odası",
+        "P114 Alpaslan Kibar ve Faruk Dursun'un odası",
+        "P115 Kazım Mert'in odası",
+        "P116 Yasin Kerem Gümüş ve Ömer Faruk Seymen'in odası",
+        "P117 Emre Yıldırım ve Hüseyin Burgazoğlu'nun odası",
+        "P118 Gökçen Turan ve Ahmet Karakiraz'ın odası",
+        "P119 Hümeyra Koç ve Sena Parlak'ın odası",
+        "P120 Abdüsammed Koç ve Ümmügülsüm Zor'un odası",
+        "P121 Büşra Garip ve Ayşegül Karataş'ın odası",
+        "P122 Mustafa Koç ve Bahadır Aktaş'ın odası",
+        'Zemin kat batı asansör',
+        'Zemin kat batı merdiveni',
+        'Zemin kat doğu asansör',
+        'Zemin kat doğu merdiveni',
+        'Kat 1 batı asansör',
+        'Kat 1 batı merdiveni',
+        'Kat 1 doğu asansör',
+        'Kat 1 doğu merdiveni',
+        'P202',
+        'P209',
+        'P213',
+        'P220',
+        'P222',
       ]);
       expect(places.every((p) => !p.isWaypoint), isTrue);
     });

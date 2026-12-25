@@ -15,12 +15,20 @@ void main() {
     kind: NodeKind.room,
     facingHeading: 180,
   );
+  // Asansörler artık kartsız; kart bekleyen örnek bir oda.
   final unbound = NavigationNode(
     id: 2,
-    name: 'Zemin kat sağ asansör',
+    name: 'P101',
+    floor: 0,
+    key: 'P101',
+    kind: NodeKind.room,
+  );
+  final elevator = NavigationNode(
+    id: 6,
+    name: 'Zemin kat batı asansör',
     floor: 0,
     kind: NodeKind.elevator,
-    transitionGroup: 'SAG_ASANSOR',
+    transitionGroup: 'BATI_ASANSOR',
   );
   final waypoint = NavigationNode(
     id: 3,
@@ -37,16 +45,17 @@ void main() {
   );
   final stairs = NavigationNode(
     id: 5,
-    name: 'Zemin kat sağ giriş merdiveni',
+    name: 'Zemin kat batı merdiveni',
     floor: 0,
     kind: NodeKind.stairs,
-    transitionGroup: 'SAG_ORTA_MERDIVEN',
+    transitionGroup: 'BATI_MERDIVEN',
     stairsGuidance: 'Önünüzde 10 basamak var.',
   );
   final nodes = [upstairs, room, unbound, waypoint];
 
-  // Merdivenler kartsız (tasarım): "kart bekliyor" sayılmaz, ayrı yazılır.
-  test('özet: kartlı, kart bekleyen, kartsız merdiven ve ara nokta '
+  // Merdivenler ve asansörler kartsız (tasarım): "kart bekliyor" sayılmaz,
+  // ayrı yazılır.
+  test('özet: kartlı, kart bekleyen, kartsız merdiven/asansör ve ara nokta '
       'sayıları', () {
     expect(
       describeGraphSummary(nodes, [
@@ -57,13 +66,13 @@ void main() {
           direction: TurnDirection.forward,
         ),
       ]),
-      'Noktalar: 4 (2 kartlı, 1 kart bekliyor, 0 kartsız merdiven, 1 ara '
-      'nokta). Bağlantılar: 1.',
+      'Noktalar: 4 (2 kartlı, 1 kart bekliyor, 0 kartsız merdiven/asansör, 1 '
+      'ara nokta). Bağlantılar: 1.',
     );
     expect(
-      describeGraphSummary([...nodes, stairs], const []),
-      'Noktalar: 5 (2 kartlı, 1 kart bekliyor, 1 kartsız merdiven, 1 ara '
-      'nokta). Bağlantılar: 0.',
+      describeGraphSummary([...nodes, stairs, elevator], const []),
+      'Noktalar: 6 (2 kartlı, 1 kart bekliyor, 2 kartsız merdiven/asansör, 1 '
+      'ara nokta). Bağlantılar: 0.',
     );
   });
 
@@ -72,6 +81,8 @@ void main() {
     expect(cardStateOf(unbound), CardState.needsCard);
     expect(cardStateOf(waypoint), CardState.noCard);
     expect(cardStateOf(stairs), CardState.noCard);
+    expect(cardStateOf(elevator), CardState.noCard);
+    expect(describeNode(elevator), contains('kartsız asansör'));
     expect(describeNode(stairs), contains('kartsız merdiven'));
     expect(describeNode(stairs), contains('talimat: Önünüzde 10 basamak var.'));
   });
@@ -83,7 +94,7 @@ void main() {
       'bakış 180°',
     );
     expect(describeNode(unbound), contains('KART BAĞLANMAMIŞ'));
-    expect(describeNode(unbound), contains('geçiş SAG_ASANSOR'));
+    expect(describeNode(elevator), contains('geçiş BATI_ASANSOR'));
     expect(describeNode(waypoint), contains('ara nokta (kartsız)'));
   });
 

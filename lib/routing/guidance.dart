@@ -40,11 +40,10 @@ bool canGuide(RouteResult route, NavigationNode start) =>
     l10n.facing(start.kind!) != null &&
     route.connections.every((c) => c.heading != null);
 
-/// Rotayı adımlara böler. Aynı yönde devam eden bağlantılar, aradaki
-/// noktada okutulabilecek bir kart yoksa tek adımda birleşir: etiketsiz ara
-/// nokta, kartsız merdiven ya da kartı henüz bağlanmamış oda. Kartı bağlı
-/// bir noktadan geçiş ayrı adım olarak kalır (orada kart okutulup konum
-/// doğrulanabilir).
+/// Rotayı adımlara böler. Aynı yönde devam eden bağlantılar tek adımda
+/// birleşir; aradaki noktanın kartı olsa da adım bölünmez (yeni haritada
+/// her kapı kartlı: koridor kapı kapı bölünüyordu). Yolda bir kart
+/// okutulursa konum doğrulanır ve rota oradan sürer.
 ///
 /// Telefon kullanıcının yönünü bilmez: ilk dönüş, başlangıç etiketindeki
 /// tarif edilen duruşa ([NodeKind.facingPhrase]) göre hesaplanır.
@@ -60,7 +59,7 @@ List<GuidedLeg> buildLegs({
     final heading = c.heading!;
     final target = nodesById[c.destinationNodeId]!;
     final last = legs.lastOrNull;
-    if (last != null && last.heading == heading && last.target.nfcId == null) {
+    if (last != null && last.heading == heading) {
       legs[legs.length - 1] = GuidedLeg(
         turn: last.turn,
         heading: heading,
@@ -129,6 +128,7 @@ List<String> buildGuidedInstructions({
 
 /// Hedefe varışın nasıl doğrulanacağını söyleyen cümle.
 String arrivalHintFor(NavigationNode target) {
+  if (target.kind == NodeKind.elevator) return l10n.arrivalHintElevator;
   if (target.isCardless) {
     // Merdivende kart yok: varış kartla doğrulanmaz, talimat okunur.
     final guidance = target.stairsGuidance?.trim();

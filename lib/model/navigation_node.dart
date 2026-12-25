@@ -84,9 +84,10 @@ class NavigationNode {
 
   bool get isWaypoint => kind == NodeKind.waypoint;
 
-  /// Merdivenlere NFC kartı konmaz: kartsızlık bu noktalarda eksik değil,
-  /// tasarımdır. Konum merdivende kart okutularak doğrulanamaz.
-  bool get isCardless => kind == NodeKind.stairs;
+  /// Merdivenlere ve asansörlere NFC kartı konmaz: kartsızlık bu
+  /// noktalarda eksik değil, tasarımdır. Konum orada kart okutularak
+  /// doğrulanamaz.
+  bool get isCardless => kind?.isTransition ?? false;
 
   factory NavigationNode.fromMap(Map<String, dynamic> map) {
     return NavigationNode(

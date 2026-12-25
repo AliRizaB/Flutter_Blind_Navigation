@@ -78,14 +78,32 @@ List<String> _errorsOf(String source) {
   fail('FieldSeedException bekleniyordu');
 }
 
-FieldSeed _withUids(Map<String, String> uids) => FieldSeed.fromJson(
-  _with((s) {
-    for (final n in (s['nodes'] as List).cast<Map<String, dynamic>>()) {
-      final uid = uids[n['key']];
-      if (uid != null) n['nfc_uid'] = uid;
-    }
-  }),
-);
+FieldSeed _withUids(Map<String, String> uids, {bool secondRoom = false}) =>
+    FieldSeed.fromJson(
+      _with((s) {
+        if (secondRoom) {
+          // Asansörler kartsız: UID'nin yer değiştirmesi için ikinci bir oda.
+          (s['nodes'] as List).add({
+            'key': 'ODA2',
+            'name': 'Sentetik Oda 2',
+            'kind': 'room',
+            'floor': 0,
+            'facing': 0,
+          });
+          (s['connections'] as List).add({
+            'from': 'ARA',
+            'to': 'ODA2',
+            'distance_meters': 2,
+            'heading': 0,
+            'two_way': true,
+          });
+        }
+        for (final n in (s['nodes'] as List).cast<Map<String, dynamic>>()) {
+          final uid = uids[n['key']];
+          if (uid != null) n['nfc_uid'] = uid;
+        }
+      }),
+    );
 
 void main() {
   group('FieldSeed.fromJson: plan yönlü biçim', () {
@@ -281,7 +299,8 @@ void main() {
       expect(report.connectionsInserted, 4);
       expect(
         report.tagSummary,
-        'Etiketi bağlı: 0/2. Bekleyen: ODA (SN-Z-1), ASANSOR.',
+        // Asansör kartsız (kart beklemez); önceden "0/2 ... ASANSOR".
+        'Etiketi bağlı: 0/1. Bekleyen: ODA (SN-Z-1).',
       );
       expect(
         report.lines.first,
@@ -314,7 +333,8 @@ void main() {
           'Nokta güncellendi: "Sentetik Oda" (UID: TEST-UID-1, node_id: 1; '
           'node_nfc_id).',
         );
-        expect(report.tagSummary, 'Etiketi bağlı: 1/2. Bekleyen: ASANSOR.');
+        // Kart alabilen tek nokta bağlandı: bekleyen yok (asansör kartsız).
+        expect(report.tagSummary, isNull);
         final after = await byKey();
         expect(after['ODA']!.id, before['ODA']!.id);
         expect(
@@ -331,17 +351,23 @@ void main() {
     test('UID dosyadaki iki nokta arasında yer değiştirebilir', () async {
       await loadFieldSeed(
         db,
-        _withUids({'ODA': 'TEST-UID-1', 'ASANSOR': 'TEST-UID-2'}),
+        _withUids({
+          'ODA': 'TEST-UID-1',
+          'ODA2': 'TEST-UID-2',
+        }, secondRoom: true),
       );
 
       await loadFieldSeed(
         db,
-        _withUids({'ODA': 'TEST-UID-2', 'ASANSOR': 'TEST-UID-1'}),
+        _withUids({
+          'ODA': 'TEST-UID-2',
+          'ODA2': 'TEST-UID-1',
+        }, secondRoom: true),
       );
 
       final nodes = await byKey();
       expect(nodes['ODA']!.nfcId, 'TEST-UID-2');
-      expect(nodes['ASANSOR']!.nfcId, 'TEST-UID-1');
+      expect(nodes['ODA2']!.nfcId, 'TEST-UID-1');
     });
 
     test('dosyada UID yoksa bağ kaldırılır', () async {

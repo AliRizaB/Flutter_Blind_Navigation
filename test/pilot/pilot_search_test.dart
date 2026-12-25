@@ -8,7 +8,7 @@ import 'package:flutter_blind_navigation/routing/destination_matcher.dart';
 import '../support/pilot_fixture.dart';
 
 /// Pilot verisinde oda sahibi adı veya oda koduyla arama. Adlar çizimdeki
-/// gibi "P122 Dr. Öğr. Üyesi Mustafa Koç'un odası" biçimindedir.
+/// gibi "P122 Mustafa Koç ve Bahadır Aktaş'ın odası" biçimindedir.
 void main() {
   late List<NavigationNode> nodes;
 
@@ -29,22 +29,31 @@ void main() {
         _ => const {},
       };
 
+  // Yeni harita (batı/doğu): odaların anahtarı artık oda kodu (Z_P122 →
+  // P122). Adlarda unvan yok (yalnızca P104'te var).
   const singles = {
-    'Mustafa Koç': 'Z_P122',
-    'Mustafa': 'Z_P122',
-    "Mustafa Koç'un odasına gitmek istiyorum": 'Z_P122',
-    'P122': 'Z_P122',
-    '122': 'Z_P122',
-    'pe 122': 'Z_P122',
-    'Metin Dinçer': 'Z_P101',
+    'Mustafa Koç': 'P122',
+    'Mustafa': 'P122',
+    "Mustafa Koç'un odasına gitmek istiyorum": 'P122',
+    'Bahadır Aktaş': 'P122',
+    'P122': 'P122',
+    '122': 'P122',
+    'pe 122': 'P122',
+    'Metin Dinçer': 'P101',
     'Oğuzhan Arı': 'P104',
     'Burak Arslan': 'P104',
     'Faruk Dursun': 'P114',
-    'Emrullah Tan': 'Z_P111',
-    'Ahmet Karakiraz': 'Z_P118',
-    'Rasheed': 'Z_P110',
-    'P204': 'P204',
-    'Sol giriş': 'Z_SOL_GIRIS',
+    'Emre Erol': 'P111',
+    'Emrullah Tan': 'P111',
+    'Samet Güner': 'P112',
+    'Kazım Mert': 'P115',
+    'Ahmet Karakiraz': 'P118',
+    'Rasheed': 'P110',
+    'Rasheed Jahangir': 'P110',
+    'Yunus Emre Turan': 'P102',
+    'Gökçen Turan': 'P118',
+    'P202': 'P202',
+    'Doğu giriş': 'Z_DOGU_GIRIS',
     // Oda kodu + kişi adı birlikte.
     'P114 Faruk Dursun': 'P114',
     // Kodu benzer odalar (P101/P104, P110/P111/P114/P118) karışmaz:
@@ -52,11 +61,59 @@ void main() {
     'P104': 'P104',
     '104': 'P104',
     'P114': 'P114',
-    'P111': 'Z_P111',
+    'P111': 'P111',
   };
   for (final MapEntry(key: spoken, value: key) in singles.entries) {
     test('"$spoken" → $key', () => expect(single(spoken), key));
   }
+
+  // Bütün oda kodları (zemin 21, 1. kat 5) yalnızca kendi odasını bulur.
+  const roomCodes = [
+    'P101',
+    'P102',
+    'P103',
+    'P104',
+    'P106',
+    'P107',
+    'P108',
+    'P109',
+    'P110',
+    'P111',
+    'P112',
+    'P113',
+    'P114',
+    'P115',
+    'P116',
+    'P117',
+    'P118',
+    'P119',
+    'P120',
+    'P121',
+    'P122',
+    'P202',
+    'P209',
+    'P213',
+    'P220',
+    'P222',
+  ];
+  test('her oda kodu birebir kendi odası (26 kod)', () {
+    for (final code in roomCodes) {
+      final found = matchDestination(code, nodes);
+      expect(found, isA<DestinationFound>(), reason: code);
+      found as DestinationFound;
+      expect((found.node.key, found.exact), (code, true), reason: code);
+    }
+  });
+
+  test('P105 (elektrik odası) ve kaldırılan P204/P214 bulunmaz', () {
+    for (final spoken in ['P105', 'Elektrik', 'P204', 'P214']) {
+      expect(
+        matchDestination(spoken, nodes),
+        isA<DestinationNotFound>(),
+        reason: spoken,
+      );
+    }
+  });
 
   test('oda kodu tek başına söylenince onay sorulmaz; kişi adıyla sorulur', () {
     for (final spoken in ['P122', '122', 'pe 122', 'P104', '104']) {
@@ -67,51 +124,63 @@ void main() {
     expect(byName.exact, isFalse);
   });
 
-  test('ortak unvanlar belirsizdir', () {
-    expect(candidates('Arş. Gör.'), {'P104', 'Z_P111'});
-    expect(candidates('Dr. Öğr. Üyesi').length, greaterThan(2));
-    expect(candidates('Doç. Dr.').length, greaterThan(2));
+  test('ortak soyadları belirsizdir', () {
+    expect(candidates('Koç'), {'P119', 'P120', 'P122'});
+    expect(candidates('Turan'), {'P102', 'P109', 'P118'});
+    // "Burçin" ortak kökle "Burak"a da (P104) benzer: görev belgesindeki
+    // gibi P104 ve P108 sorulur. Tam ad tek sonuç verir.
+    expect(candidates('Burçin'), {'P104', 'P108'});
+    expect(single('Burçin Çetin'), 'P108');
   });
 
   // v12 (saha geri bildirimi): "sağ girişe" denince sağ giriş merdiveni ve
   // asansör de soruluyordu. Asansör/merdiven yalnızca adıyla anılınca aday;
-  // eşit puanda adının bütün sözcükleri söylenen yer seçilir.
+  // eşit puanda adının bütün sözcükleri söylenen yer seçilir. Yeni haritada
+  // girişler "batı/doğu giriş".
   for (final spoken in [
-    'Sağ giriş',
-    'sağ girişe',
-    'sağ girişe gitmek istiyorum',
+    'Batı giriş',
+    'batı girişe',
+    'batı girişe gitmek istiyorum',
   ]) {
-    test('"$spoken" → Z_SAG_GIRIS (merdiven ve asansör sorulmaz)', () {
-      expect(single(spoken), 'Z_SAG_GIRIS');
+    test('"$spoken" → Z_BATI_GIRIS (merdiven ve asansör sorulmaz)', () {
+      expect(single(spoken), 'Z_BATI_GIRIS');
     });
   }
 
-  test('"sol girişe" → Z_SOL_GIRIS', () {
-    expect(single('sol girişe'), 'Z_SOL_GIRIS');
+  test('"doğu girişe" → Z_DOGU_GIRIS', () {
+    expect(single('doğu girişe'), 'Z_DOGU_GIRIS');
   });
 
-  test('"asansör" denince yalnızca asansörler aday', () {
-    expect(candidates('asansör'), {'Z_SAG_ASANSOR', 'K1_SAG_ASANSOR'});
+  test('"asansör" denince yalnızca dört asansör aday', () {
+    expect(candidates('asansör'), {
+      'Z_BATI_ASANSOR',
+      'Z_DOGU_ASANSOR',
+      'K1_BATI_ASANSOR',
+      'K1_DOGU_ASANSOR',
+    });
   });
 
   test('"merdiven" dört merdiven noktasıyla belirsizdir', () {
     expect(candidates('merdiven'), {
-      'Z_SAG_ORTA_MERDIVEN',
-      'Z_SOL_GIRIS_MERDIVEN',
-      'K1_SAG_ORTA_MERDIVEN',
-      'K1_SOL_GIRIS_MERDIVEN',
+      'Z_BATI_MERDIVEN',
+      'Z_DOGU_MERDIVEN',
+      'K1_BATI_MERDIVEN',
+      'K1_DOGU_MERDIVEN',
     });
   });
 
-  test('"sol merdiven" bugün beş adayla belirsiz (bkz. rapor)', () {
-    // Bütün sözcükler ortak ("sol", "merdiven"): ayırt edici sözcük yok.
-    // Daha iyi bir kural önerildi ama uygulanmadı; davranış sabitlensin.
-    expect(candidates('sol merdiven'), {
-      'Z_SOL_GIRIS',
-      'Z_SAG_ORTA_MERDIVEN',
-      'Z_SOL_GIRIS_MERDIVEN',
-      'K1_SAG_ORTA_MERDIVEN',
-      'K1_SOL_GIRIS_MERDIVEN',
+  test('"batı merdiven" bugün yedi adayla belirsiz (bkz. rapor)', () {
+    // Eski "sol merdiven" testinin yeni karşılığı: bütün sözcükler ortak
+    // ("batı", "merdiven"); ayırt edici sözcük yok. Daha iyi kural önerildi
+    // ama uygulanmadı; davranış sabitlensin.
+    expect(candidates('batı merdiven'), {
+      'Z_BATI_GIRIS',
+      'Z_BATI_ASANSOR',
+      'Z_BATI_MERDIVEN',
+      'Z_DOGU_MERDIVEN',
+      'K1_BATI_ASANSOR',
+      'K1_BATI_MERDIVEN',
+      'K1_DOGU_MERDIVEN',
     });
   });
 
@@ -146,17 +215,17 @@ void main() {
 
     test('belirsizlik okunuşu kısa adları kullanır; ekranda tam ad', () {
       final names = [
-        for (final key in ['P104', 'Z_P111'])
+        for (final key in ['P104', 'P111'])
           nodes.singleWhere((n) => n.key == key).name,
       ];
       expect(
-        l10n.ambiguousSpoken('Arş. Gör.', names),
-        '"Arş. Gör." için 2 yer bulundu: P104 (Oğuzhan Arı ve Burak '
+        l10n.ambiguousSpoken('Emre', names),
+        '"Emre" için 2 yer bulundu: P104 (Oğuzhan Arı ve Burak '
         'Arslan); P111 (Emre Erol ve Emrullah Tan). Oda kodunu ya da '
         'kişinin adını söyleyin.',
       );
       expect(
-        l10n.ambiguous('Arş. Gör.', names),
+        l10n.ambiguous('Emre', names),
         contains('P104 Arş. Gör. Oğuzhan Arı odası'),
       );
     });

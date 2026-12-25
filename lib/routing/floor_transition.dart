@@ -45,12 +45,14 @@ class TransitionOption {
   /// Seçim düğmesinde ve sesli komutta kullanılan ad.
   String get label => l10n.transitionLabel(kind);
 
-  /// Noktanın adındaki taraf ("sağ"/"sol"); aynı türden iki seçenek
-  /// olduğunda ("sağ merdiven", "sol merdiven") ayırt etmek için.
+  /// Noktanın adındaki taraf ("batı"/"doğu" ya da eski adlarda
+  /// "sağ"/"sol"); aynı türden iki seçenek olduğunda ("batı merdiven",
+  /// "doğu merdiven") ayırt etmek için.
   String? get side {
     final words = normalizePlaceName(here.name).split(' ');
-    if (words.contains('sağ')) return 'sağ';
-    if (words.contains('sol')) return 'sol';
+    for (final s in _sides) {
+      if (words.contains(s)) return s;
+    }
     return null;
   }
 
@@ -93,10 +95,9 @@ bool needsFloorChange(
 
 /// [start]'ın katından [toFloor]'a geçiş seçenekleri. Bir grup, her iki
 /// katta da noktası olan ve [start]'tan bu kattaki noktasına yürünebilen
-/// asansör/merdivendir. Bu kattaki etiketi bağlanmamış asansörler
-/// sunulmaz: kat değiştirme talimatı ancak o etiket okununca verilir.
-/// Merdivenlerde kart yoktur ([NavigationNode.isCardless]); kartsızlıkları
-/// eksik sayılmaz, her zaman sunulur.
+/// asansör/merdivendir. Merdivenlerde ve asansörlerde kart yoktur
+/// ([NavigationNode.isCardless]); kartsızlıkları eksik sayılmaz, her zaman
+/// sunulur.
 ///
 /// [destination] verilirse her seçeneğin diğer kattaki yürüyüşü de
 /// hesaplanır ([TransitionOption.onward]).
@@ -181,14 +182,31 @@ TransitionOption? matchTransitionChoice(
   if (kinds.length != 1) return null;
   final matching = options.where((o) => o.kind == kinds.single).toList();
   if (matching.length <= 1) return matching.firstOrNull;
+  // "batıdaki", "doğudan" gibi ekli söylenişler de tanınır.
   final sides = {
-    if (words.contains('sağ') || words.contains('right')) 'sağ',
-    if (words.contains('sol') || words.contains('left')) 'sol',
+    for (final MapEntry(key: side, value: english) in _sideWords.entries)
+      if (words.any((w) => w == english || _sideStem(w, side))) side,
   };
   if (sides.isEmpty) return matching.first;
   final bySide = matching.where((o) => sides.contains(o.side)).toList();
   return bySide.length == 1 ? bySide.single : null;
 }
+
+/// Taraf sözcükleri ve İngilizce karşılıkları; her dilde tanınır.
+const _sideWords = {
+  'batı': 'west',
+  'doğu': 'east',
+  'sağ': 'right',
+  'sol': 'left',
+};
+final _sides = _sideWords.keys.toList();
+
+/// [word] tarafın kendisi ya da ekli hâli mi ("batıdaki", "doğudan",
+/// "sağdaki"). "sol" yalnızca birebir: "solunuzdaki" gibi yön sözcükleri
+/// karışmasın diye ek kabul edilmez.
+bool _sideStem(String word, String side) =>
+    word == side ||
+    (side != 'sol' && word.startsWith(side) && word.length <= side.length + 4);
 
 /// "zemin kat", "1. kat" ("ground floor", "floor 1").
 String floorName(int floor) => l10n.floorName(floor);

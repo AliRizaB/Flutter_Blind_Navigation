@@ -17,72 +17,88 @@ Matcher _bindingError(String text) =>
 void main() {
   final locations = taggableLocations(pilotSeedSource());
 
-  // Sarı odalar (Z_P101 ...) artık oda, sol merdiven eklendi: 10 → 17.
-  // Dört merdiven kartsızdır (tasarım).
-  test('pilot dosyasında 17 konum var (4 kartsız merdiven), UID yok', () {
-    expect(locations.map((l) => l.key), [
-      'Z_SAG_GIRIS',
-      'Z_SOL_GIRIS',
-      'P104',
-      'P114',
-      'Z_SAG_ASANSOR',
-      'Z_SAG_ORTA_MERDIVEN',
-      'Z_SOL_GIRIS_MERDIVEN',
-      'Z_P101',
-      'Z_P110',
-      'Z_P111',
-      'Z_P118',
-      'Z_P122',
-      'P204',
-      'P214',
-      'K1_SAG_ASANSOR',
-      'K1_SAG_ORTA_MERDIVEN',
-      'K1_SOL_GIRIS_MERDIVEN',
-    ]);
+  // Yeni harita (batı/doğu): iki giriş, zemin katın 21 odası, 1. katın 5
+  // odası kartlı; 4 merdiven ve 4 asansör kartsız (tasarım). 17 → 36.
+  test('pilot dosyasında 36 konum var (8 kartsız merdiven/asansör), UID '
+      'yok', () {
+    expect(locations, hasLength(36));
+    expect([
+      for (final l in locations)
+        if (!l.cardless) l.key,
+    ], testUids.keys.toList());
     expect(
       [
         for (final l in locations)
-          if (l.cardless) l.key,
+          if (l.cardless) (l.key, l.cardlessKind),
       ],
       [
-        'Z_SAG_ORTA_MERDIVEN',
-        'Z_SOL_GIRIS_MERDIVEN',
-        'K1_SAG_ORTA_MERDIVEN',
-        'K1_SOL_GIRIS_MERDIVEN',
+        ('Z_BATI_ASANSOR', 'asansör'),
+        ('Z_DOGU_ASANSOR', 'asansör'),
+        ('Z_BATI_MERDIVEN', 'merdiven'),
+        ('Z_DOGU_MERDIVEN', 'merdiven'),
+        ('K1_BATI_ASANSOR', 'asansör'),
+        ('K1_DOGU_ASANSOR', 'asansör'),
+        ('K1_BATI_MERDIVEN', 'merdiven'),
+        ('K1_DOGU_MERDIVEN', 'merdiven'),
       ],
     );
     expect(pilotSeedSource(), isNot(contains('nfc_uid')));
-    expect(locations[1].describe, 'Z_SOL_GIRIS — Sol giriş, zemin kat');
+    expect(locations[1].describe, 'Z_DOGU_GIRIS — Doğu giriş, zemin kat');
     expect(
-      locations[2].describe,
+      locations.singleWhere((l) => l.key == 'P104').describe,
       'P104 — P104 Arş. Gör. Oğuzhan Arı odası, Arş. Gör. Burak Arslan '
       'odası (MA-Z-4), zemin kat',
     );
   });
 
-  test('merdivene UID bağlanamaz; eski kayıt kaldırılabilir, kalırsa '
-      'birleştirme durur', () {
-    expect(
-      () => bind({}, locations, 'Z_SAG_ORTA_MERDIVEN', _uid1),
-      _bindingError(
-        '"Z_SAG_ORTA_MERDIVEN" bir merdiven. Merdivenlere NFC kartı konmaz; '
-        'UID bağlanamaz. Kullanıcı merdivene mesafeyle yönlendirilir ve '
-        'merdiven talimatı okunur.',
-      ),
-    );
+  test('merdivene ve asansöre UID bağlanamaz; eski kayıt kaldırılabilir, '
+      'kalırsa birleştirme durur', () {
+    for (final (key, kind) in [
+      ('Z_BATI_MERDIVEN', 'merdiven'),
+      ('K1_DOGU_ASANSOR', 'asansör'),
+    ]) {
+      expect(
+        () => bind({}, locations, key, _uid1),
+        _bindingError(
+          '"$key" bir $kind. Merdivenlere ve asansörlere NFC kartı konmaz; '
+          'UID bağlanamaz. Kullanıcı oraya mesafeyle yönlendirilir.',
+        ),
+      );
+    }
     // Önceki sürümden kalan kayıt okunur (kaldırılabilsin diye) ...
     final old = parseBindings(
-      '{"P104": "$_uid1", "K1_SAG_ORTA_MERDIVEN": "$_uid2"}',
+      '{"P104": "$_uid1", "K1_BATI_ASANSOR": "$_uid2"}',
       locations,
     );
-    expect(unbind(old, locations, 'K1_SAG_ORTA_MERDIVEN'), {'P104': _uid1});
+    expect(unbind(old, locations, 'K1_BATI_ASANSOR'), {'P104': _uid1});
     // ... ama seed'e yazılmaz.
     expect(
       () => mergeBindings(pilotSeedSource(), old),
       _bindingError(
-        '"K1_SAG_ORTA_MERDIVEN" bir merdiven ama bağlama dosyasında UID kaydı '
-        'var. Merdivenlere kart konmaz; kaldırın: '
-        'dart run tool/pilot_uid.dart kaldir K1_SAG_ORTA_MERDIVEN',
+        '"K1_BATI_ASANSOR" bir asansör ama bağlama dosyasında UID kaydı '
+        'var. Merdivenlere ve asansörlere kart konmaz; kaldırın: '
+        'dart run tool/pilot_uid.dart kaldir K1_BATI_ASANSOR',
+      ),
+    );
+  });
+
+  test('bilinmeyen konum hatası yalnızca kart alan konumları sayar', () {
+    expect(
+      () => bind({}, locations, 'Z_SAG_GIRIS', _uid1),
+      throwsA(
+        isA<BindingException>().having(
+          (e) => e.message,
+          'mesaj',
+          allOf(
+            startsWith(
+              'Bilinmeyen konum: "Z_SAG_GIRIS". Etiket konulacak '
+              'konumlar: Z_BATI_GIRIS, Z_DOGU_GIRIS, P101,',
+            ),
+            endsWith('P220, P222.'),
+            isNot(contains('MERDIVEN')),
+            isNot(contains('ASANSOR')),
+          ),
+        ),
       ),
     );
   });
@@ -135,7 +151,7 @@ void main() {
 
   test('ara nokta ve bilinmeyen konum reddedilir; kaldırma çalışır', () {
     expect(
-      () => bind({}, locations, 'Z_P104_HIZASI', _uid1),
+      () => bind({}, locations, 'Z_P105', _uid1),
       throwsA(isA<BindingException>()),
     );
     final b = bind({}, locations, 'P104', _uid1);
@@ -148,11 +164,11 @@ void main() {
 
   test('elle düzenlenmiş dosyada aynı UID iki kez varsa okunmaz', () {
     expect(
-      () => parseBindings('{"P104": "$_uid1", "P204": "$_uid1"}', locations),
-      _bindingError('Aynı UID iki konuma bağlı: $_uid1 ("P104" ve "P204").'),
+      () => parseBindings('{"P104": "$_uid1", "P202": "$_uid1"}', locations),
+      _bindingError('Aynı UID iki konuma bağlı: $_uid1 ("P104" ve "P202").'),
     );
-    expect(parseBindings('{"P204": "${_uid2.toLowerCase()}"}', locations), {
-      'P204': _uid2,
+    expect(parseBindings('{"P202": "${_uid2.toLowerCase()}"}', locations), {
+      'P202': _uid2,
     });
   });
 

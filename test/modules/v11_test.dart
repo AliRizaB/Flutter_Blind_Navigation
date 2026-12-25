@@ -187,7 +187,7 @@ void main() {
   });
 
   test('"Neredeyim" düğmesi yolculukta uzun cevabı verir', () async {
-    await scan('Z_SAG_GIRIS');
+    await scan('Z_BATI_GIRIS');
     await controller.whereAmI();
     await settle();
     expect(tts.spoken.last, startsWith('Konumunuz:'));
@@ -202,7 +202,7 @@ void main() {
   });
 
   test('adım ekranı yalnızca ilk yolculukta uzun tanıtılır', () async {
-    await scan('Z_SAG_GIRIS');
+    await scan('Z_BATI_GIRIS');
     await say('P104');
     await say('evet');
     expect(tts.spoken.last, contains(l10n.stepPanelIntro));
@@ -215,7 +215,7 @@ void main() {
   });
 
   test('"Kayboldum" NFC kartını kapı yanlarında aramayı söyler', () async {
-    await scan('Z_SAG_GIRIS');
+    await scan('Z_BATI_GIRIS');
     await controller.lost();
     await settle();
     expect(tts.spoken.last, contains('en yakın NFC kartını'));

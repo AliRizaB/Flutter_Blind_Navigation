@@ -229,7 +229,7 @@ class _PlaceTile extends StatelessWidget {
       if (armed) l10n.tapAgainToSelect,
       if (isHere) l10n.youAreHere,
       if (place.isCardless)
-        l10n.stairsNoCard
+        place.kind == NodeKind.elevator ? l10n.elevatorNoCard : l10n.stairsNoCard
       else if (place.nfcId == null)
         l10n.tagNotBound,
     ];
