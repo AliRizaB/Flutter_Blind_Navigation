@@ -215,6 +215,17 @@ class TrStrings extends AppStrings {
   String get unknownTag =>
       'Bu etiket kayıtlı değil. Lütfen başka bir etiket okutun.';
   @override
+  String get tagReadError =>
+      'Kart okundu ama konum bilgisi okunamadı. Kartı yeniden okutun.';
+  @override
+  String get appReady =>
+      'Uygulama hazır. Konum kartını okutun ya da hedefi söyleyin.';
+  @override
+  String get ttsVoiceMissing =>
+      'Bu telefonda Türkçe konuşma sesi yüklü değil; sözler yanlış '
+      "okunabilir. Ayarlar'da Metin okuma çıkışı bölümünden Türkçe sesi "
+      'indirin.';
+  @override
   String get nothingToRepeat =>
       'Tekrar edilecek bir şey yok. Önce gitmek istediğiniz yeri söyleyin.';
   @override
@@ -448,11 +459,9 @@ class TrStrings extends AppStrings {
   @override
   String get debugTooltip => 'Paket test ekranı (geliştirici)';
   @override
-  String get manualSelect => 'Manuel Konum Seç';
+  String get manualSelect => 'Listeden hedef seç';
   @override
-  String get manualSelectHint =>
-      'Dokunun. Kayıtlı yerlerin listesi açılır; gitmek istediğiniz yeri '
-      'seçin.';
+  String get manualSelectHint => 'Gidilecek yerlerin listesini açar.';
   @override
   String get manualSelectSubtitle => 'Gitmek istediğiniz yeri listeden seçin';
   @override
@@ -468,12 +477,11 @@ class TrStrings extends AppStrings {
   String get sayDestination => 'Hedefi söyle';
   @override
   String get micHintClassic =>
-      'Dokunun. "Dinliyorum" sesinden sonra gitmek istediğiniz yeri '
-      'söyleyin. Dinlerken dokunmak durdurur.';
+      'Mikrofonu açar. "Dinliyorum" sesinden sonra gideceğiniz yeri söyleyin.';
   @override
   String get micHintBig =>
-      'Dokunun. "Dinliyorum" sesinden sonra gitmek istediğiniz yeri ya '
-      'da bir komut söyleyin. Dinlerken dokunmak durdurur.';
+      'Mikrofonu açar. "Dinliyorum" sesinden sonra gideceğiniz yeri ya da '
+      'bir komut söyleyin.';
   @override
   String get listeningEllipsis => 'Dinleniyor…';
   @override
@@ -489,9 +497,7 @@ class TrStrings extends AppStrings {
   @override
   String get openStepPanel => 'Adım ekranını aç';
   @override
-  String get stepPanelHint =>
-      'Büyük Önceki adım ve Sonraki adım düğmelerini açar; bulunulan '
-      'adım okunur.';
+  String get stepPanelHint => 'Adım ekranını açar; bulunulan adım okunur.';
   @override
   String get hereDistance => 'bulunduğunuz yer';
   @override
@@ -502,6 +508,8 @@ class TrStrings extends AppStrings {
   String goWith(String label) => '$label ile git';
   @override
   String get nfcMissingShort => 'Bu telefonda NFC yok';
+  @override
+  String get nfcOffShort => "NFC kapalı: Ayarlar'dan açın";
   @override
   String get nfcScanning => 'NFC taraması açık: etiket bekleniyor';
   @override
@@ -549,8 +557,7 @@ class TrStrings extends AppStrings {
   String get whereAmIPanelHint => 'Sağ üst köşe. $whereAmIHint';
   @override
   String get whereAmIHint =>
-      'Bulunduğunuz yeri söyler. Yolculukta son okunan kartı, bulunduğunuz '
-      'adımı ve en yakın kartları da söyler; kaybolduysanız dokunun.';
+      'Bulunduğunuz yeri söyler; yolculukta en yakın kartları da.';
   @override
   String get previousStep => 'Önceki adım';
   @override
@@ -559,15 +566,13 @@ class TrStrings extends AppStrings {
   String get nextStep => 'Sonraki adım';
   @override
   String get nextHint =>
-      'Sağ alt. Bu adımı bitirdiyseniz dokunun; sıradaki talimat okunur. '
-      '"Tamam" demekle aynıdır.';
+      'Sağ alt. Adımı bitirince sıradaki talimatı okur; "tamam" ile aynı.';
   @override
   String get talk => 'Konuş';
   @override
   String get talkHint =>
-      'Ortada. Dokunun ve bir komut söyleyin: "tamam", "önceki", '
-      '"tekrar et", "ne kadar kaldı" ya da yeni bir hedef. Mikrofon yalnızca '
-      'dokununca açılır.';
+      'Ortada. Mikrofonu açar: "tamam", "önceki", "tekrar et" ya da yeni bir '
+      'hedef söyleyin.';
   @override
   String get choiceScreen => 'Seçim ekranı';
   @override
@@ -609,8 +614,7 @@ class TrStrings extends AppStrings {
   String get pickFromList => 'Listeden hedef seç';
   @override
   String get pickFromListHint =>
-      'Konuşmadan hedef seçmek için. Gidilecek yerlerin listesi açılır; bir '
-      'yere dokununca adı okunur, seçmek için ona yeniden dokunun.';
+      'Konuşmadan hedef seçmek için gidilecek yerlerin listesini açar.';
 
   @override
   String get pickerTitle => 'Gidilecek yeri seçin';
@@ -622,6 +626,9 @@ class TrStrings extends AppStrings {
   String get pickLocationHint =>
       'Kart okutmadan bulunduğunuz yeri seçmek için. İlk okuttuğunuz kart '
       'konumu doğrular.';
+  @override
+  String get pickLocationSubtitle =>
+      'Kart okutamıyorsanız bulunduğunuz yeri seçin';
   @override
   String get back => 'Geri';
   @override

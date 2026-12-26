@@ -435,7 +435,7 @@ class HomeController extends GetxController with WidgetsBindingObserver {
     } else {
       unawaited(_say(_nfcMessage(state)));
     }
-    unawaited(_loadSettings());
+    unawaited(_loadSettings().then((_) => _announceReady()));
   }
 
   String _nfcMessage(NfcState state) => switch (state) {
@@ -443,6 +443,38 @@ class HomeController extends GetxController with WidgetsBindingObserver {
     NfcState.disabled => l10n.nfcOff,
     NfcState.unsupported => l10n.nfcMissing,
   };
+
+  /// TalkBack kapalıyken uygulamanın hazır olduğunu kısaca söyler: yalnızca
+  /// sese güvenen kullanıcı açılışta sessizlikle karşılaşmasın. TalkBack
+  /// açıkken söylenmez (TalkBack ilk öğeyi okur). NFC kapalı/yoksa o uyarı
+  /// zaten söylendi; ekran tanıtımı "tanıtma" ise ya da bu arada bir şey
+  /// söylendiyse (kart okundu, komut verildi) sessiz kalınır.
+  ///
+  /// Telefonda uygulama dilinde konuşma sesi yoksa onun yerine bu söylenir,
+  /// TalkBack açıkken de (TalkBack aynı motoru kullanır; sorun ikisini de
+  /// etkiler). Bir şey söylendiyse ya da yolculuk başladıysa söylenmez:
+  /// talimatlar kesilmesin.
+  void _announceReady() {
+    if (!isClosed &&
+        _tts.voiceStatus.value != TtsVoiceStatus.ready &&
+        !_stt.isListening.value &&
+        routeStatus.value == RouteStatus.idle &&
+        _lastAnnouncement.isEmpty) {
+      unawaited(_say(l10n.ttsVoiceMissing));
+      return;
+    }
+    if (isClosed ||
+        screenReaderOn() ||
+        _nfc.state.value != NfcState.enabled ||
+        screenDescription.value == ScreenDescription.off ||
+        _stt.isListening.value ||
+        routeStatus.value != RouteStatus.idle ||
+        _lastAnnouncement.isNotEmpty ||
+        _nfc.tagReadCount.value > 0) {
+      return;
+    }
+    unawaited(_say(l10n.appReady));
+  }
 
   Future<void> _loadSettings() async {
     try {
@@ -557,7 +589,11 @@ class HomeController extends GetxController with WidgetsBindingObserver {
       node = await _repository().findByNfcId(uid);
     } catch (_) {
       if (readNo != _nfc.tagReadCount.value) return;
+      // Konum bilinmiyor (doğrulanmış sayılmaz); kullanıcı sessizlikte
+      // beklemesin: kartı yeniden okutması söylenir.
       locationStatus.value = LocationStatus.error;
+      unawaited(Haptics.play(HapticCue.tagUnknown));
+      await _say(l10n.tagReadError);
       return;
     }
     // Bu sırada başka bir etiket okunduysa eski sonucu yazma.
@@ -1081,6 +1117,10 @@ class HomeController extends GetxController with WidgetsBindingObserver {
     L10n.use(language);
     await _tts.setLanguage(language);
     await _stt.setLanguage(language);
+    // Yeni dilde ses yoksa hemen söylenir (yeni dilin metniyle).
+    if (_tts.voiceStatus.value != TtsVoiceStatus.ready) {
+      await _say(l10n.ttsVoiceMissing);
+    }
     try {
       await _settings().setString(SettingKeys.language, value.name);
     } catch (_) {}

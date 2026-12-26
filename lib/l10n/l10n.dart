@@ -1,3 +1,5 @@
+import 'dart:ui' show Locale;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_blind_navigation/l10n/app_strings.dart';
 import 'package:flutter_blind_navigation/l10n/strings_en.dart';
@@ -7,19 +9,31 @@ export 'package:flutter_blind_navigation/l10n/app_strings.dart';
 
 /// Uygulamanın konuştuğu ve ekranda yazdığı dil.
 enum AppLanguage {
-  tr('tr', 'tr-TR', 'Türkçe'),
-  en('en', 'en-US', 'English');
+  tr('tr', 'TR', 'Türkçe'),
+  en('en', 'US', 'English');
 
-  /// ISO dil kodu; STT dil listesinde bununla başlayan ilk yerel seçilir.
+  /// ISO dil kodu.
   final String code;
 
-  /// TTS dili.
-  final String ttsLocale;
+  /// Ülke kodu: dil Türkiye Türkçesi (tr-TR) ve ABD İngilizcesi (en-US).
+  final String country;
 
   /// Dilin kendi dilindeki adı (geliştirici menüsü).
   final String nativeName;
 
-  const AppLanguage(this.code, this.ttsLocale, this.nativeName);
+  const AppLanguage(this.code, this.country, this.nativeName);
+
+  /// Arayüz dili (`MaterialApp.locale`). Android bunu TalkBack'e etiketlerin
+  /// dili olarak verir; telefon İngilizce olsa da Türkçe etiketler Türkçe
+  /// sesle okunur.
+  Locale get locale => Locale(code, country);
+
+  /// TTS dili (BCP 47): `tr-TR`, `en-US`.
+  String get ttsLocale => '$code-$country';
+
+  /// Cihazın tanıma dili listesinde bu yoksa da denenen STT yereli:
+  /// `tr_TR`, `en_US`.
+  String get sttLocale => '${code}_$country';
 
   static AppLanguage? fromCode(String? code) =>
       AppLanguage.values.where((l) => l.code == code).firstOrNull;

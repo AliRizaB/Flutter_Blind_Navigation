@@ -271,7 +271,47 @@ stay identical to `tool/field_seed.json` (a test checks this).
 
 ---
 
-## 4. New map (batı/doğu), after v12
+## 4. Accessibility, phase 1 (TalkBack, after v13)
+
+Details, per finding, are in [ACCESSIBILITY_FIX_REPORT.md](../ACCESSIBILITY_FIX_REPORT.md);
+the audit is [ACCESSIBILITY_AUDIT.md](../ACCESSIBILITY_AUDIT.md).
+
+- **Reading order:** TalkBack reads the microphone first in every layout;
+  the debug button is read last. Classic: mic → route → NFC → title →
+  "Listeden hedef seç" → "Konumumu listeden seç". The classic screen is a
+  `SingleChildScrollView` (not a `ListView`), so at large text the mic is
+  still in the semantics tree.
+- **Large text:** big buttons and the step screen's top buttons follow the
+  phone's text size (`fitWords` only shrinks a word that would not fit on
+  one line); white buttons have a 2 dp border.
+- **Names:** "Manuel Konum Seç" is now **"Listeden hedef seç"**; the
+  classic screen also has a separate **"Konumumu listeden seç"** card.
+  Hints describe what a double tap does (no "Dokunun.").
+- **Spoken feedback:** a card whose location cannot be loaded says *"Kart
+  okundu ama konum bilgisi okunamadı…"* with the "unknown card" vibration
+  (the location stays unverified); list load errors and empty lists are
+  spoken; with TalkBack off the app says *"Uygulama hazır…"* once at start
+  (not when TalkBack is on, the screen description is off, a card was read
+  or the mic is open). "Önce bulunduğunuz yeri seçin" and the list intro are
+  one utterance, so one no longer cuts the other off.
+- **Language (L3):** the UI language (`MaterialApp.locale`) is the app
+  language, tr-TR or en-US, not the phone's. Android passes it to TalkBack,
+  so Turkish labels are read with a Turkish voice even on an English phone
+  (before, the app reported en-US and TalkBack used an English accent).
+  TTS checks that the phone has a voice in the app language and otherwise
+  says so (*"Bu telefonda Türkçe konuşma sesi yüklü değil…"*); STT uses
+  tr_TR / en_US. The debug menu shows both under "Uygulama dili".
+- **Tests:** `test/accessibility/accessibility_test.dart` (3 layouts × text
+  1.0/1.3/2.0 × home, confirm, stairs choice and step screen; tap targets,
+  labels, contrast, reading order, font sizes with Roboto, lists, error
+  feedback, TalkBack on/off).
+- **Still open (phase 2, needs a real phone):** the app's own TTS and
+  TalkBack talking at the same time (H1) and moving TalkBack focus when a
+  panel opens (M5).
+
+---
+
+## 5. New map (batı/doğu), after v12
 
 - **New A Blok map** ([docs/pilot_a_blok.md](pilot_a_blok.md)): 64 points
   (34 ground floor, 30 first floor), 72 two-way connections. The drawing
@@ -293,7 +333,7 @@ stay identical to `tool/field_seed.json` (a test checks this).
   words only match stairs/elevator names). "Koç", "Turan" and "Burçin" ask
   which room.
 
-## 5. Prototype v12 updates
+## 6. Prototype v12 updates
 
 Changes from the field test feedback.
 
@@ -359,7 +399,7 @@ Changes from the field test feedback.
   with the new map and its UIDs. TalkBack reading (feedback 9) needs a phone
   test.
 
-## 6. Prototype v11 updates
+## 7. Prototype v11 updates
 
 - **Trip intro no longer repeats step 1.** A floor-change trip starts with
   *"P214 1. katta. Toplam yol 37,7 metre (yaklaşık 58 adım); arada
@@ -409,7 +449,7 @@ Changes from the field test feedback.
 - **Shared code:** one `MicButton` for layouts B/C and the step screen, one
   graph loader (`_graph()`), one mic-stop helper (`_stopListening`).
 
-## 7. Prototype v10 updates
+## 8. Prototype v10 updates
 
 - **Screen stays on during a trip** (`ScreenAwake`, `wakelock_plus`): on
   Android NFC cards are read only while the screen is on. Released on
@@ -432,12 +472,13 @@ Changes from the field test feedback.
   seçmek için aynı yere yeniden dokunun…"*; the first tap on a place reads
   its name and floor, a second tap on the same place selects it. With
   TalkBack on, TalkBack reads the item and a double tap selects directly.
-  The classic layout keeps the "Manuel Konum Seç" card name from the
-  requirements document.
+  The classic layout kept the "Manuel Konum Seç" card name from the
+  requirements document until the accessibility work (section 4), which
+  renamed it "Listeden hedef seç".
 - **iOS compatibility:** new code only uses packages that support iOS.
-  Still open: NFC UID on iOS and the Info.plist usage texts (section 5).
+  Still open: NFC UID on iOS and the Info.plist usage texts (section 11).
 
-## 8. Prototype v9 updates
+## 9. Prototype v9 updates
 
 - **Step screen:** large "Önceki adım" (left half) / "Sonraki adım" (right
   half) buttons and a "Kapat" button on top; opens at trip start and is
@@ -458,7 +499,7 @@ Changes from the field test feedback.
   choices in a full-screen popup with "Vazgeç". B and C hide technical
   details (card UID, scan state) and only warn when NFC is off.
 
-## 9. Earlier updates
+## 10. Earlier updates
 
 **Build and device**
 - Fixed the Android build (removed the `kotlinOptions` block that Kotlin 2.4 rejects).
@@ -497,7 +538,7 @@ Changes from the field test feedback.
 
 ---
 
-## 10. Known limitations
+## 11. Known limitations
 
 - **Turns ignore which way the user faces.** Each path has one fixed
   instruction, so a C → B → A route says "geri dönün" twice. See the compass
@@ -512,7 +553,7 @@ Changes from the field test feedback.
 
 ---
 
-## 11. Suggested next steps
+## 12. Suggested next steps
 
 In priority order:
 

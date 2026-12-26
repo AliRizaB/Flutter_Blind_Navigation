@@ -42,9 +42,79 @@ class TtsService extends GetxService {
     return this;
   }
 
-  /// Konuşma dilini değiştirir (geliştirici menüsündeki dil seçimi).
+  /// Son [setLanguage] sonucu: cihazda bu dilde ses var mı?
+  final Rx<TtsVoiceStatus> voiceStatus = TtsVoiceStatus.ready.obs;
+
+  /// Konuşma dilini değiştirir (açılış ve geliştirici menüsündeki dil
+  /// seçimi) ve sonucu [voiceStatus]'a yazar.
+  ///
+  /// Android motoru dili bilmiyorsa `setLanguage` 0 döner ve önceki dilde
+  /// (çoğu zaman telefonun dili) konuşmaya devam eder: Türkçe metin
+  /// İngilizce aksanla okunur. O durumda dile uyan, cihazda yüklü bir ses
+  /// (`getVoices`) doğrudan seçilmeye çalışılır. Yöntem desteklenmiyorsa
+  /// (ör. iOS'ta `isLanguageInstalled`) ses hazır sayılır: yanlış alarm
+  /// vermektense cihazın varsayılanına güvenilir.
   Future<void> setLanguage(AppLanguage language) async {
-    await _flutterTts.setLanguage(language.ttsLocale);
+    final tag = language.ttsLocale;
+    var status = TtsVoiceStatus.ready;
+    try {
+      final set = await _flutterTts.setLanguage(tag);
+      if (set == 1 || set == true) {
+        if (await _call(() => _flutterTts.isLanguageInstalled(tag)) == false) {
+          status = TtsVoiceStatus.notInstalled;
+        }
+      } else {
+        status = await _useVoiceFor(language)
+            ? TtsVoiceStatus.ready
+            : TtsVoiceStatus.unavailable;
+      }
+    } catch (e) {
+      debugPrint('[TTS] Dil ayarlanamadı ($tag): $e');
+    }
+    voiceStatus.value = status;
+    debugPrint('[TTS] Dil: $tag, ses: ${status.name}');
+  }
+
+  /// [language] diline uyan, ağ gerektirmeyen ve indirilmiş ilk sesi seçer
+  /// (önce tam yerel, ör. tr-TR; sonra yalnızca dil, ör. tr).
+  Future<bool> _useVoiceFor(AppLanguage language) async {
+    final voices = await _call(() => _flutterTts.getVoices);
+    if (voices is! List) return false;
+    final usable = [
+      for (final v in voices)
+        if (v is Map &&
+            v['name'] is String &&
+            v['locale'] is String &&
+            v['network_required'] != '1' &&
+            !'${v['features'] ?? ''}'.contains('notInstalled'))
+          v,
+    ];
+    String norm(Object? locale) => '$locale'.toLowerCase().replaceAll('_', '-');
+    final voice =
+        usable.firstWhereOrNull(
+          (v) => norm(v['locale']) == language.ttsLocale.toLowerCase(),
+        ) ??
+        usable.firstWhereOrNull(
+          (v) => norm(v['locale']).split('-').first == language.code,
+        );
+    if (voice == null) return false;
+    final set = await _call(
+      () => _flutterTts.setVoice({
+        'name': voice['name'] as String,
+        'locale': voice['locale'] as String,
+      }),
+    );
+    return set == 1 || set == true;
+  }
+
+  /// Platformda olmayan yöntemler (MissingPluginException) ve motor
+  /// hataları `null` döner.
+  Future<Object?> _call(Future<dynamic> Function() method) async {
+    try {
+      return await method();
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Konuşmanın başlama/bitiş bildirimlerini dinler.
@@ -127,6 +197,19 @@ class TtsService extends GetxService {
     _markAllFinished();
     isSpeaking.value = false;
   }
+}
+
+/// Cihazın metin okuma motorunda uygulama dilinde ses var mı?
+enum TtsVoiceStatus {
+  /// Dil ayarlandı (ya da cihaz bilgi vermedi).
+  ready,
+
+  /// Motor dili tanıyor ama ses verisi indirilmemiş: ağ yoksa ya da motor
+  /// başka sese düşerse yanlış telaffuz edilebilir.
+  notInstalled,
+
+  /// Motor bu dili desteklemiyor; önceki dilde konuşur.
+  unavailable,
 }
 
 /// [text]'in [rate] hızında en fazla ne kadar süreceği (cömert tahmin).

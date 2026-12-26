@@ -8,6 +8,8 @@ import 'package:flutter_blind_navigation/modules/home/home_layout.dart';
 import 'package:flutter_blind_navigation/routing/route_instructions.dart';
 import 'package:flutter_blind_navigation/routing/step_calibration.dart';
 import 'package:get/get.dart';
+import 'package:flutter_blind_navigation/service/stt_service.dart';
+import 'package:flutter_blind_navigation/service/tts_service.dart';
 
 class BasicTestPage extends GetView<BasicTestController> {
   const BasicTestPage({super.key});
@@ -252,6 +254,18 @@ class _LanguageSection extends StatelessWidget {
             child: Text('Uygulama dili', style: text.titleMedium),
           ),
           Text('Etkin dil: ${L10n.language.nativeName}'),
+          Text(
+            'Konuşma sesi (${L10n.language.ttsLocale}): '
+            '${switch (Get.find<TtsService>().voiceStatus.value) {
+              TtsVoiceStatus.ready => 'hazır',
+              TtsVoiceStatus.notInstalled => 'ses verisi indirilmemiş',
+              TtsVoiceStatus.unavailable => 'bu dilde ses yok',
+            }}',
+          ),
+          Text(
+            'Ses tanıma: ${Get.find<SttService>().localeId}'
+            '${Get.find<SttService>().languageListed.value ? '' : ' (cihaz listesinde yok)'}',
+          ),
           RadioGroup<LanguageSetting>(
             groupValue: home.languageSetting.value,
             onChanged: (v) {

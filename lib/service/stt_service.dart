@@ -88,13 +88,39 @@ class SttService extends GetxService {
     return this;
   }
 
-  /// Tanıma dilini değiştirir: cihazdaki ilk "[AppLanguage.code]*" yereli
-  /// (ör. tr_TR, en_US). Bulunamazsa önceki yerel kalır.
+  /// Şu anki tanıma yereli (ör. `tr_TR`).
+  String get localeId => _localeId;
+
+  /// Son [setLanguage]'de dil cihazın tanıma listesinde var mıydı? Liste
+  /// boşsa ya da dil yoksa `false`; yine de dilin yereli denenir (bazı
+  /// telefonlar listeyi eksik verir).
+  final RxBool languageListed = true.obs;
+
+  /// Testlerde cihazın tanıma dili listesi.
+  @visibleForTesting
+  set deviceLocales(List<LocaleName> locales) => _locales = locales;
+
+  /// Tanıma dilini uygulama diliyle eşler: önce tam yerel ([AppLanguage
+  /// .sttLocale], ör. tr_TR), sonra aynı dilin başka bir yereli (ör. en_GB).
+  /// Cihaz listesinde yoksa yine dilin kendi yereli kullanılır; önceden eski
+  /// yerel kalıyordu ve İngilizceye geçince tanıma Türkçe sürüyordu.
   Future<void> setLanguage(AppLanguage language) async {
-    final match = _locales.firstWhereOrNull(
-      (l) => l.localeId.toLowerCase().startsWith(language.code),
+    String norm(String id) => id.toLowerCase().replaceAll('-', '_');
+    final exact = _locales.firstWhereOrNull(
+      (l) => norm(l.localeId) == norm(language.sttLocale),
     );
-    if (match != null) _localeId = match.localeId;
+    final sameLanguage = _locales.firstWhereOrNull(
+      (l) => norm(l.localeId).split('_').first == language.code,
+    );
+    final match = exact ?? sameLanguage;
+    languageListed.value = match != null;
+    _localeId = match?.localeId ?? language.sttLocale;
+    if (match == null) {
+      debugPrint(
+        '[STT] ${language.sttLocale} cihazın tanıma listesinde yok; '
+        'yine de deneniyor.',
+      );
+    }
   }
 
   Future<void> toggleListening() async {

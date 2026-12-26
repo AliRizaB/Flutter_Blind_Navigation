@@ -1,6 +1,7 @@
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_blind_navigation/debug/field_seed.dart';
 import 'package:flutter_blind_navigation/l10n/l10n.dart';
 import 'package:flutter_blind_navigation/modules/home/home_controller.dart';
@@ -58,6 +59,13 @@ class MainApp extends StatelessWidget {
         title: l10n.appTitle,
         debugShowCheckedModeBanner: false,
         theme: buildAppTheme(),
+        // Arayüz dili uygulamanın dilidir, telefonun dili değil. Flutter bu
+        // dili Android'e bildirir; TalkBack etiketleri bu dilde okur.
+        // Önceden `supportedLocales` yalnızca en-US olduğu için Türkçe
+        // etiketler İngilizce sesle okunuyordu (ACCESSIBILITY_AUDIT L3).
+        locale: language.locale,
+        supportedLocales: [for (final l in AppLanguage.values) l.locale],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: KeyedSubtree(key: ValueKey(language), child: const HomePage()),
       ),
     );

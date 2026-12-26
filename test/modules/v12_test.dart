@@ -229,7 +229,9 @@ void main() {
 
       await pick('P104');
       expect(find.text(l10n.locationPickerTitle), findsOneWidget);
-      expect(tts.spoken, contains(l10n.pickLocationFirst));
+      // "Önce konumu seçin" artık liste tanıtımıyla tek cümlede söylenir;
+      // ayrı söylenince liste tanıtımı onu hemen kesiyordu (M4).
+      expect(tts.spoken, anyElement(startsWith(l10n.pickLocationFirst)));
 
       await pick('Batı giriş');
       expect(controller.currentNode.value?.key, 'Z_BATI_GIRIS');

@@ -127,6 +127,16 @@ abstract class AppStrings {
   String get repeatHintMulti;
   String get continueHint;
   String get unknownTag;
+
+  /// Kart okundu ama konumu veritabanından okunamadı (sesli).
+  String get tagReadError;
+
+  /// Uygulama açılınca, TalkBack kapalıyken söylenir.
+  String get appReady;
+
+  /// Telefonun metin okuma motorunda uygulama dilinde ses yok ya da
+  /// indirilmemiş (açılışta ve dil değişince söylenir).
+  String get ttsVoiceMissing;
   String get nothingToRepeat;
   String get noActiveRoute;
   String get onRoute;
@@ -236,6 +246,9 @@ abstract class AppStrings {
   String metersShort(String meters);
   String goWith(String label);
   String get nfcMissingShort;
+
+  /// Ekrandaki kısa NFC kapalı uyarısı.
+  String get nfcOffShort;
   String get nfcScanning;
   String get nfcStopped;
   String get noTagYet;
@@ -290,6 +303,9 @@ abstract class AppStrings {
   String get locationPickerTitle;
   String get pickLocation;
   String get pickLocationHint;
+
+  /// Klasik ekrandaki konum kartının alt yazısı.
+  String get pickLocationSubtitle;
   String get back;
   String get loadingPlaces;
   String get floorUnknownTitle;

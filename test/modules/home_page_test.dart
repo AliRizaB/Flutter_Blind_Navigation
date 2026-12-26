@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 
+import 'package:flutter_blind_navigation/l10n/l10n.dart';
 import 'package:flutter_blind_navigation/modules/home/home_controller.dart';
 import 'package:flutter_blind_navigation/modules/home/home_page.dart';
 import 'package:flutter_blind_navigation/service/nfc_service.dart';
@@ -57,8 +58,11 @@ void main() {
     await pumpHome(tester);
 
     expect(find.text('Dijital Kampüs Asistanı'), findsOneWidget);
-    expect(find.text('Manuel Konum Seç'), findsOneWidget);
+    // "Manuel Konum Seç" konum seçimi sanılıyordu (erişilebilirlik M2): ad
+    // artık ne yaptığını söyler; konum seçimi ayrı kartta.
+    expect(find.text('Listeden hedef seç'), findsOneWidget);
     expect(find.text('Gitmek istediğiniz yeri listeden seçin'), findsOneWidget);
+    expect(find.text('Konumumu listeden seç'), findsOneWidget);
     expect(find.text('Hedefi söyle'), findsOneWidget);
     expect(find.textContaining('Basılı'), findsNothing);
     // Tarama uygulama açılınca kendiliğinden başlar.
@@ -72,9 +76,9 @@ void main() {
       tester.getSemantics(find.bySemanticsLabel('Hedefi söyle')),
       matchesSemantics(
         label: 'Hedefi söyle',
-        hint:
-            'Dokunun. "Dinliyorum" sesinden sonra gitmek istediğiniz yeri '
-            'söyleyin. Dinlerken dokunmak durdurur.',
+        // İpucu kısaldı (L5); "Dokunun." TalkBack'te "iki kez dokunun" ile
+        // çelişiyordu (M1).
+        hint: l10n.micHintClassic,
         isButton: true,
         hasEnabledState: true,
         isEnabled: true,
@@ -83,12 +87,10 @@ void main() {
       ),
     );
     expect(
-      tester.getSemantics(find.bySemanticsLabel('Manuel Konum Seç')),
+      tester.getSemantics(find.bySemanticsLabel('Listeden hedef seç')),
       matchesSemantics(
-        label: 'Manuel Konum Seç',
-        hint:
-            'Dokunun. Kayıtlı yerlerin listesi açılır; gitmek istediğiniz '
-            'yeri seçin.',
+        label: 'Listeden hedef seç',
+        hint: 'Gidilecek yerlerin listesini açar.',
         isButton: true,
         hasEnabledState: true,
         isEnabled: true,

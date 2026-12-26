@@ -277,6 +277,9 @@ void main() {
 
     test('hiçbir şey duyulmazsa mikrofon bir kez yeniden açılır; ikincide '
         'ne yapılacağı söylenir', () async {
+      // Açılıştaki "Uygulama hazır" bildirimi (M6) bu senaryonun konusu değil.
+      await settle();
+      tts.spoken.clear();
       stt.beginSession();
       stt.handleError('error_speech_timeout');
       await settle();

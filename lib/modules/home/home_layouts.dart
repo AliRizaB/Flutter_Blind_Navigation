@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:get/get.dart';
@@ -14,7 +16,9 @@ import 'package:flutter_blind_navigation/theme/app_theme.dart';
 
 /// Kayıtlı yerler listesini açar; seçilen yere rota hesaplanır. Konum
 /// bilinmiyorsa (kart okunmadı, listeden seçilmedi) ardından konum listesi
-/// açılır.
+/// açılır. "Önce bulunduğunuz yeri seçin." konum listesinin tanıtımıyla tek
+/// konuşmada söylenir ([PlacePickerPage.locationNeeded]); ayrı söylenince
+/// tanıtım onu yarıda kesiyordu.
 Future<void> openPlacePicker(
   BuildContext context,
   HomeController controller,
@@ -25,10 +29,10 @@ Future<void> openPlacePicker(
   );
   if (node == null) return;
   if (!controller.hasLocation) {
-    controller.announce(l10n.pickLocationFirst);
     final here = await navigator.push<NavigationNode>(
       MaterialPageRoute(
-        builder: (_) => const PlacePickerPage(forLocation: true),
+        builder: (_) =>
+            const PlacePickerPage(forLocation: true, locationNeeded: true),
       ),
     );
     if (here == null) return;
@@ -37,9 +41,57 @@ Future<void> openPlacePicker(
   await controller.selectDestination(node);
 }
 
+/// Konum listesini açar (klasik ekrandaki "Konumumu listeden seç"); seçilen
+/// yer tahmini konum olur, ilk okunan kart doğrular.
+Future<void> openLocationPicker(
+  BuildContext context,
+  HomeController controller,
+) async {
+  final here = await Navigator.of(context).push<NavigationNode>(
+    MaterialPageRoute(builder: (_) => const PlacePickerPage(forLocation: true)),
+  );
+  if (here != null) await controller.selectLocation(here);
+}
+
+/// [style]'ı, [text]'in en uzun kelimesi (yazı ölçeğiyle) [maxWidth]'e
+/// sığacak kadar küçültür; sığıyorsa olduğu gibi bırakır. Böylece yazı
+/// kelime bölünmeden satırlara sarılır ve telefonun yazı boyutu ayarı
+/// yalnızca gerçekten sığmayan kelimede sınırlanır. Ölçüm ekrana çizilecek
+/// yazı tipiyle (temadan gelen aile dahil) yapılır.
+TextStyle fitWords(
+  BuildContext context,
+  String text,
+  TextStyle style,
+  double maxWidth,
+) {
+  if (!maxWidth.isFinite || maxWidth <= 0) return style;
+  final scaler = MediaQuery.textScalerOf(context);
+  final shown = DefaultTextStyle.of(context).style.merge(style);
+  var widest = 0.0;
+  for (final word in text.split(RegExp(r'\s+'))) {
+    if (word.isEmpty) continue;
+    final painter = TextPainter(
+      text: TextSpan(text: word, style: shown),
+      textDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
+      textScaler: scaler,
+    )..layout();
+    widest = math.max(widest, painter.width);
+    painter.dispose();
+  }
+  if (widest <= maxWidth) return style;
+  // %2 pay: ölçüm ile çizim arasındaki yuvarlama farkı satırı bölmesin.
+  return style.copyWith(fontSize: style.fontSize! * maxWidth / widest * 0.98);
+}
+
 /// Ekranı kaplayan büyük düğme: simge, kısa yazı ve TalkBack için sabit
 /// etiket + ipucu. Etiket değişmez (TalkBack odaktaki düğmeyi yeniden okur
 /// ve mikrofon bunu duyar).
+///
+/// Yazı telefonun yazı boyutu ayarına uyar ve kelime bölünmeden satırlara
+/// sarılır ([fitWords]); yalnızca en uzun kelime sığmıyorsa küçülür. Alan
+/// darsa önce simge küçülür. Hepsi yine sığmazsa (çok büyük yazı ayarı, çok
+/// küçük ekran) içerik bir bütün olarak küçültülür. Beyaz düğmelerin açık
+/// zeminde görünmesi için kenarlığı vardır.
 class BigButton extends StatelessWidget {
   final String label;
   final String hint;
@@ -73,40 +125,69 @@ class BigButton extends StatelessWidget {
       onTap: onTap,
       child: Material(
         color: enabled ? background : AppColors.textSecondary,
-        borderRadius: BorderRadius.circular(24),
-        child: InkWell(
+        shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
+          // Beyaz düğme açık zeminde 1,12:1 kalıyordu (WCAG 1.4.11: 3:1).
+          side: enabled && background == Colors.white
+              ? BorderSide(color: foreground, width: 2)
+              : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.all(12),
-            child: Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(icon, size: 64, color: foreground),
-                    const SizedBox(height: 8),
-                    Text(
-                      label,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w800,
-                        color: foreground,
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final width = box.maxWidth;
+                final labelStyle = fitWords(
+                  context,
+                  label,
+                  TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w800,
+                    color: foreground,
+                  ),
+                  width,
+                );
+                final subtitleStyle = fitWords(
+                  context,
+                  subtitle ?? '',
+                  TextStyle(fontSize: 18, color: foreground),
+                  width,
+                );
+                final iconSize = box.hasBoundedHeight
+                    ? (box.maxHeight * 0.3).clamp(28.0, 64.0)
+                    : 64.0;
+                return Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(
+                      width: width.isFinite ? width : null,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(icon, size: iconSize, color: foreground),
+                          const SizedBox(height: 8),
+                          Text(
+                            label,
+                            textAlign: TextAlign.center,
+                            style: labelStyle,
+                          ),
+                          if (subtitle != null) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              subtitle!,
+                              textAlign: TextAlign.center,
+                              style: subtitleStyle,
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                    if (subtitle != null) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        subtitle!,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 18, color: foreground),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
+                  ),
+                );
+              },
             ),
           ),
         ),
@@ -115,7 +196,11 @@ class BigButton extends StatelessWidget {
   }
 }
 
-/// Üstteki "Kapat"/"Vazgeç"/"Kayboldum" düğmesi (72 px yükseklik).
+/// Üstteki "Kapat"/"Vazgeç"/"Neredeyim" düğmesi (en az 72 dp yükseklik).
+///
+/// Simge yazının üstündedir: yan yana dururken dar düğmede yazı 8 dp'ye
+/// kadar küçülüyordu. Yazı telefonun yazı boyutuna uyar, kelime bölünmeden
+/// sarılır ([fitWords]); düğme gerekirse uzar.
 class _TopBarButton extends StatelessWidget {
   final String label;
   final String semanticLabel;
@@ -141,20 +226,45 @@ class _TopBarButton extends StatelessWidget {
     hint: hint,
     excludeSemantics: true,
     onTap: onTap,
-    child: SizedBox(
-      height: 72,
-      child: OutlinedButton.icon(
-        onPressed: onTap,
-        style: OutlinedButton.styleFrom(
-          foregroundColor: color,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 72),
+      child: Material(
+        color: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
           side: BorderSide(color: color, width: 2),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
-          textStyle: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
         ),
-        icon: Icon(icon, size: 36),
-        label: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: LayoutBuilder(
+              builder: (context, box) => Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 28, color: color),
+                  const SizedBox(height: 2),
+                  Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: fitWords(
+                      context,
+                      label,
+                      TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
+                        color: color,
+                      ),
+                      box.maxWidth,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     ),
   );
@@ -460,7 +570,7 @@ class StatusStrip extends GetView<HomeController> {
       };
       final nfc = switch (controller.nfcState.value) {
         NfcState.enabled => null,
-        NfcState.disabled => "NFC kapalı: Ayarlar'dan açın",
+        NfcState.disabled => l10n.nfcOffShort,
         NfcState.unsupported => l10n.nfcMissingShort,
       };
       final heard = controller.isListening.value

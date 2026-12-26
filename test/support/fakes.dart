@@ -233,9 +233,14 @@ class FakeTts extends TtsService {
     log.add('tts.rate');
   }
 
+  /// Dile göre cihazda ses olup olmadığı (varsayılan: her dilde hazır).
+  TtsVoiceStatus Function(AppLanguage language)? voiceFor;
+
   @override
-  Future<void> setLanguage(AppLanguage language) async =>
-      log.add('tts.language.${language.code}');
+  Future<void> setLanguage(AppLanguage language) async {
+    log.add('tts.language.${language.code}');
+    voiceStatus.value = voiceFor?.call(language) ?? TtsVoiceStatus.ready;
+  }
 
   @override
   Future<void> speak(String text) async {

@@ -231,6 +231,18 @@ class EnStrings extends AppStrings {
   String get unknownTag =>
       'This card is not registered. Please scan another card.';
   @override
+  String get tagReadError =>
+      'The card was read but its location could not be loaded. Scan the '
+      'card again.';
+  @override
+  String get appReady =>
+      'The app is ready. Scan a location card or say your destination.';
+  @override
+  String get ttsVoiceMissing =>
+      'No English voice is installed on this phone, so speech may sound '
+      'wrong. Download the English voice under Text-to-speech output in '
+      'Settings.';
+  @override
   String get nothingToRepeat =>
       'There is nothing to repeat. First say where you want to go.';
   @override
@@ -464,10 +476,9 @@ class EnStrings extends AppStrings {
   @override
   String get debugTooltip => 'Package test screen (developer)';
   @override
-  String get manualSelect => 'Choose a place manually';
+  String get manualSelect => 'Choose destination from list';
   @override
-  String get manualSelectHint =>
-      'Tap to open the list of places and choose where you want to go.';
+  String get manualSelectHint => 'Opens the list of places to go.';
   @override
   String get manualSelectSubtitle => 'Choose where to go from the list';
   @override
@@ -483,11 +494,11 @@ class EnStrings extends AppStrings {
   String get sayDestination => 'Say destination';
   @override
   String get micHintClassic =>
-      'Tap. After "Listening", say where you want to go. Tap again to stop.';
+      'Opens the microphone. After "Listening", say where you want to go.';
   @override
   String get micHintBig =>
-      'Tap. After "Listening", say where you want to go or a command. Tap '
-      'again to stop.';
+      'Opens the microphone. After "Listening", say where you want to go or '
+      'a command.';
   @override
   String get listeningEllipsis => 'Listening…';
   @override
@@ -504,8 +515,7 @@ class EnStrings extends AppStrings {
   String get openStepPanel => 'Open step screen';
   @override
   String get stepPanelHint =>
-      'Opens the large Previous step and Next step buttons; the current step '
-      'is read.';
+      'Opens the step screen; the current step is read.';
   @override
   String get hereDistance => 'where you are';
   @override
@@ -516,6 +526,8 @@ class EnStrings extends AppStrings {
   String goWith(String label) => 'Go by ${label.toLowerCase()}';
   @override
   String get nfcMissingShort => 'This phone has no NFC';
+  @override
+  String get nfcOffShort => 'NFC is off: turn it on in Settings';
   @override
   String get nfcScanning => 'NFC scanning on: waiting for a card';
   @override
@@ -563,8 +575,7 @@ class EnStrings extends AppStrings {
   String get whereAmIPanelHint => 'Top right corner. $whereAmIHint';
   @override
   String get whereAmIHint =>
-      'Says where you are. During a trip it also says the last card, the '
-      'current step and the nearest cards; tap it if you are lost.';
+      'Says where you are; during a trip also the nearest cards.';
   @override
   String get previousStep => 'Previous step';
   @override
@@ -573,14 +584,14 @@ class EnStrings extends AppStrings {
   String get nextStep => 'Next step';
   @override
   String get nextHint =>
-      'Bottom right. Tap when you finished this step; the next instruction '
-      'is read. Same as saying "okay".';
+      'Bottom right. When you finish this step, reads the next instruction; '
+      'same as "okay".';
   @override
   String get talk => 'Talk';
   @override
   String get talkHint =>
-      'Middle. Tap and say a command: "okay", "previous", "repeat", "how far" '
-      'or a new destination. The microphone opens only when you tap.';
+      'Middle. Opens the microphone: say "okay", "previous", "repeat" or a '
+      'new destination.';
   @override
   String get choiceScreen => 'Choice screen';
   @override
@@ -620,11 +631,10 @@ class EnStrings extends AppStrings {
   @override
   String get repeatButtonHint => 'Reads the last message again.';
   @override
-  String get pickFromList => 'Choose from list';
+  String get pickFromList => 'Choose destination from list';
   @override
   String get pickFromListHint =>
-      'To choose a destination without speaking. Opens the list of places; '
-      'tap a place to hear its name, tap it again to choose it.';
+      'Opens the list of places to choose a destination without speaking.';
 
   @override
   String get pickerTitle => 'Choose where to go';
@@ -636,6 +646,9 @@ class EnStrings extends AppStrings {
   String get pickLocationHint =>
       'To set where you are without scanning a card. The first card you '
       'scan confirms it.';
+  @override
+  String get pickLocationSubtitle =>
+      'If you cannot scan a card, choose where you are';
   @override
   String get back => 'Back';
   @override

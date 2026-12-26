@@ -1,9 +1,13 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 
 import 'package:flutter_blind_navigation/l10n/l10n.dart';
+import 'package:flutter_blind_navigation/l10n/strings_en.dart';
+import 'package:flutter_blind_navigation/main.dart';
 import 'package:flutter_blind_navigation/model/node_connections.dart';
 import 'package:flutter_blind_navigation/modules/home/home_controller.dart';
+import 'package:flutter_blind_navigation/modules/home/home_page.dart';
 import 'package:flutter_blind_navigation/repository/settings_repository.dart';
 import 'package:flutter_blind_navigation/routing/route_instructions.dart';
 import 'package:flutter_blind_navigation/routing/step_calibration.dart';
@@ -162,6 +166,97 @@ void main() {
       stt.say('fifteen');
       await settle();
       expect(controller.stepLength, closeTo(10 / 15, 1e-9));
+    });
+  });
+
+  // L3: arayüz, TalkBack, TTS ve STT aynı dili kullanır; telefonun dili
+  // İngilizce olsa da Türkçe uygulama Türkçe okunur.
+  group('arayüz dili ve konuşma sesi', () {
+    late List<String> log;
+    late FakeTts tts;
+    late FakeStt stt;
+    late HomeController controller;
+
+    Future<void> start({
+      bool talkBack = false,
+      TtsVoiceStatus Function(AppLanguage)? voiceFor,
+    }) async {
+      log = <String>[];
+      stt = FakeStt(log);
+      tts = FakeTts(log)..voiceFor = voiceFor;
+      if (voiceFor != null) tts.voiceStatus.value = voiceFor(L10n.language);
+      Get.put<DatabaseService>(
+        FakeDatabaseService(
+          FakeDatabase(await pilotTables(uids: fieldTestUids)),
+        ),
+      );
+      Get.put<TtsService>(tts);
+      Get.put<SttService>(stt);
+      Get.put<NfcService>(FakeNfc());
+      controller = Get.put(HomeController())..screenReaderOn = () => talkBack;
+      await settle();
+    }
+
+    tearDown(Get.reset);
+
+    testWidgets('telefon İngilizce, uygulama Türkçe: arayüz ve TalkBack dili '
+        'tr-TR; dil değişince en-US olur', (tester) async {
+      tester.platformDispatcher.localeTestValue = const Locale('en', 'US');
+      tester.platformDispatcher.localesTestValue = const [Locale('en', 'US')];
+      addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+      addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+      await tester.runAsync(start);
+      await tester.pumpWidget(const MainApp());
+      await tester.pumpAndSettle();
+
+      BuildContext home() => tester.element(find.byType(HomePage));
+      expect(Localizations.localeOf(home()), const Locale('tr', 'TR'));
+      // Android bu dili TalkBack'e etiketlerin dili olarak verir.
+      expect(
+        tester.platformDispatcher.applicationLocale,
+        const Locale('tr', 'TR'),
+      );
+      // Flutter'ın kendi metinleri de Türkçe (ör. geri düğmesi).
+      expect(MaterialLocalizations.of(home()).backButtonTooltip, 'Geri');
+
+      await tester.runAsync(() => controller.setLanguage(LanguageSetting.en));
+      await tester.pumpAndSettle();
+      expect(Localizations.localeOf(home()), const Locale('en', 'US'));
+      expect(
+        tester.platformDispatcher.applicationLocale,
+        const Locale('en', 'US'),
+      );
+      expect(MaterialLocalizations.of(home()).backButtonTooltip, 'Back');
+      // Arayüz, konuşma ve tanıma birlikte değişti.
+      expect(log, containsAll(['tts.language.en', 'stt.language.en']));
+      expect(find.text(l10n.manualSelect), findsOneWidget);
+    });
+
+    test('Türkçe ses yoksa açılışta söylenir; TalkBack açıkken de', () async {
+      await start(talkBack: true, voiceFor: (_) => TtsVoiceStatus.unavailable);
+      expect(tts.spoken, [l10n.ttsVoiceMissing]);
+    });
+
+    test('ses verisi indirilmemişse de söylenir; "hazır" yerine', () async {
+      await start(voiceFor: (_) => TtsVoiceStatus.notInstalled);
+      expect(tts.spoken, [l10n.ttsVoiceMissing]);
+      expect(tts.spoken, isNot(contains(l10n.appReady)));
+    });
+
+    test('ses hazırsa uyarı yok', () async {
+      await start();
+      expect(tts.spoken, [l10n.appReady]);
+    });
+
+    test('İngilizceye geçince İngilizce ses yoksa İngilizce uyarı', () async {
+      await start(
+        voiceFor: (l) => l == AppLanguage.en
+            ? TtsVoiceStatus.unavailable
+            : TtsVoiceStatus.ready,
+      );
+      tts.spoken.clear();
+      await controller.setLanguage(LanguageSetting.en);
+      expect(tts.spoken, [const EnStrings().ttsVoiceMissing]);
     });
   });
 }

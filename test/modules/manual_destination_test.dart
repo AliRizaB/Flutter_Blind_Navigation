@@ -16,7 +16,7 @@ import '../support/fakes.dart';
 import '../support/pilot_fixture.dart';
 import '../support/route_fixture.dart';
 
-// "Manuel Konum Seç": mikrofonsuz hedef seçimi. Etiket okumaları
+// "Listeden hedef seç" (eski adı "Manuel Konum Seç"): mikrofonsuz hedef seçimi. Etiket okumaları
 // simüle edilir.
 
 void main() {
@@ -47,7 +47,7 @@ void main() {
   /// Ana ekrandaki kartı açar. Ekranın boş yerine çift dokunma algılayıcısı
   /// olduğu için tek dokunuş çift dokunma süresi kadar sonra işlenir.
   Future<void> openPicker(WidgetTester tester) async {
-    await tester.tap(find.text('Manuel Konum Seç'));
+    await tester.tap(find.text('Listeden hedef seç'));
     await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 50));
     await tester.pumpAndSettle();
   }

@@ -8,10 +8,13 @@ import 'package:flutter_blind_navigation/routing/destination_matcher.dart';
 import 'package:flutter_blind_navigation/routing/floor_transition.dart';
 import 'package:flutter_blind_navigation/theme/app_theme.dart';
 
-/// Mikrofon kullanmadan hedef seçme listesi ("Manuel Konum Seç" /
-/// "Listeden hedef seç") ya da ([forLocation]) bulunulan yeri seçme
-/// listesi (yalnızca kartı bağlı yerler). Hedef listesinin başında
-/// "Konumumu listeden seç" satırı konum listesini açar.
+/// Mikrofon kullanmadan hedef seçme listesi ("Listeden hedef seç") ya da
+/// ([forLocation]) bulunulan yeri seçme listesi (yalnızca kartı bağlı
+/// yerler). Hedef listesinin başında "Konumumu listeden seç" satırı konum
+/// listesini açar.
+///
+/// Liste okunamazsa ya da boşsa bu, ekranda yazmakla kalmaz, sesle de
+/// söylenir: yalnızca sese güvenen kullanıcı sessizlikte beklemesin.
 ///
 /// TalkBack kapalıyken liste sesle anlatılır: açılınca kaç yer olduğu ve
 /// nasıl seçileceği söylenir; bir yere ilk dokunuş adını okur, aynı yere
@@ -26,7 +29,15 @@ class PlacePickerPage extends StatefulWidget {
   /// Konum listesi mi (hedef değil)?
   final bool forLocation;
 
-  const PlacePickerPage({super.key, this.forLocation = false});
+  /// Hedef seçildi ama konum bilinmiyor: tanıtımdan önce "Önce bulunduğunuz
+  /// yeri seçin." söylenir (tek konuşma; ayrı söylenince kesiliyordu).
+  final bool locationNeeded;
+
+  const PlacePickerPage({
+    super.key,
+    this.forLocation = false,
+    this.locationNeeded = false,
+  });
 
   @override
   State<PlacePickerPage> createState() => _PlacePickerPageState();
@@ -38,19 +49,33 @@ class _PlacePickerPageState extends State<PlacePickerPage> {
       (widget.forLocation
               ? controller.selectableLocations()
               : controller.selectablePlaces())
-          .then((places) {
-            final intro = controller.listIntro(
-              places.length,
-              forLocation: widget.forLocation,
-            );
-            if (mounted &&
-                places.isNotEmpty &&
-                intro != null &&
-                !controller.screenReaderOn()) {
-              controller.announce(intro);
-            }
-            return places;
-          });
+          .then(
+            (places) {
+              if (!mounted) return places;
+              if (places.isEmpty) {
+                controller.announce(l10n.noPlaces);
+                return places;
+              }
+              // TalkBack açıksa liste tanıtımı okunmaz: TalkBack sayfa
+              // başlığını ve öğeleri kendisi okur. Konumun neden sorulduğu
+              // ise (önceden de olduğu gibi) her durumda söylenir.
+              final talkBack = controller.screenReaderOn();
+              final intro = [
+                if (widget.locationNeeded) l10n.pickLocationFirst,
+                if (!talkBack)
+                  ?controller.listIntro(
+                    places.length,
+                    forLocation: widget.forLocation,
+                  ),
+              ].join(' ');
+              if (intro.isNotEmpty) controller.announce(intro);
+              return places;
+            },
+            onError: (Object error, StackTrace stack) {
+              if (mounted) controller.announce(l10n.placesError);
+              Error.throwWithStackTrace(error, stack);
+            },
+          );
 
   /// Hedef listesinden konum listesini açar; seçilen yer konum olur.
   Future<void> _pickLocation() async {
@@ -229,7 +254,9 @@ class _PlaceTile extends StatelessWidget {
       if (armed) l10n.tapAgainToSelect,
       if (isHere) l10n.youAreHere,
       if (place.isCardless)
-        place.kind == NodeKind.elevator ? l10n.elevatorNoCard : l10n.stairsNoCard
+        place.kind == NodeKind.elevator
+            ? l10n.elevatorNoCard
+            : l10n.stairsNoCard
       else if (place.nfcId == null)
         l10n.tagNotBound,
     ];

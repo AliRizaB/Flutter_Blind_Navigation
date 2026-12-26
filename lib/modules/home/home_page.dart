@@ -17,12 +17,15 @@ import 'package:flutter_blind_navigation/theme/app_theme.dart';
 
 /// Dijital Kampüs Asistanı ana ekranı (gereksinim belgesi, sayfa 12).
 ///
-/// Odak sırası yukarıdan aşağıya: başlık → Manuel Konum Seç → mikrofon →
-/// duyulan metin → NFC durumu → NFC düğmesi → rota (varsa).
+/// Ekrandaki sıra yukarıdan aşağıya: başlık → Listeden hedef seç → Konumumu
+/// listeden seç → mikrofon → duyulan metin → NFC durumu → NFC düğmesi → rota
+/// (varsa).
 ///
 /// TalkBack okuma sırası ise kullanım sıklığına göredir: mikrofon → rota →
-/// NFC → başlık → Manuel Konum Seç. Uygulama açılınca TalkBack odağı
-/// mikrofondadır; çift dokunmak dinlemeyi başlatır.
+/// NFC → başlık → Listeden hedef seç → Konumumu listeden seç → (debug
+/// derlemesinde) geliştirici düğmesi. Uygulama açılınca TalkBack odağı
+/// mikrofondadır; çift dokunmak dinlemeyi başlatır. Sıra
+/// `test/accessibility/accessibility_test.dart` ile denetlenir.
 ///
 /// TalkBack kapalıyken ekranın boş bir yerine çift dokunmak da dinlemeyi
 /// başlatır (düğmeyi aramadan).
@@ -77,7 +80,16 @@ class HomePage extends GetView<HomeController> {
                   ),
                 ),
                 if (kDebugMode && layout != HomeLayout.classic && !panel)
-                  const Positioned(top: 0, right: 0, child: _DebugButton()),
+                  // En sonda okunur: sıra anahtarı olmayan bir düğme
+                  // düzenin okuma sırasını bozar (durum şeridi başa geçer).
+                  Positioned(
+                    top: 0,
+                    right: 0,
+                    child: Semantics(
+                      sortKey: const OrdinalSortKey(_debugOrder),
+                      child: const _DebugButton(),
+                    ),
+                  ),
                 if (choice && !panel)
                   const Positioned.fill(child: ChoicePanel()),
                 if (panel) const Positioned.fill(child: StepPanel()),
@@ -89,6 +101,9 @@ class HomePage extends GetView<HomeController> {
     });
   }
 }
+
+/// Geliştirici düğmesinin okuma sırası: her şeyden sonra.
+const double _debugOrder = 100;
 
 /// Düzen A: v8'e kadarki kaydırılan ekran.
 class _ClassicBody extends GetView<HomeController> {
@@ -102,18 +117,27 @@ class _ClassicBody extends GetView<HomeController> {
       onDoubleTap: () {
         if (controller.sttAvailable.value) controller.toggleListening();
       },
-      child: ListView(
+      // ListView değil: ListView her öğeyi ayrı bir anlamsal düğüme sarar
+      // (o zaman _Ordered'ın okuma sırası anahtarı etkisiz kalır) ve ekran
+      // dışındaki öğeleri kurmaz (büyük yazıda mikrofon TalkBack'e
+      // görünmez). İçerik kısa; hepsi her zaman kurulur.
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-        children: const [
-          _Ordered(3, _Header()),
-          SizedBox(height: 20),
-          _Ordered(4, _ManualLocationCard()),
-          SizedBox(height: 32),
-          _Ordered(0, _MicSection()),
-          SizedBox(height: 32),
-          _Ordered(2, _NfcCard()),
-          _Ordered(1, _RouteCard()),
-        ],
+        child: const Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Header(),
+            SizedBox(height: 20),
+            _Ordered(4, _ListCard.destination()),
+            SizedBox(height: 12),
+            _Ordered(5, _ListCard.location()),
+            SizedBox(height: 32),
+            _Ordered(0, _MicSection()),
+            SizedBox(height: 32),
+            _Ordered(2, _NfcCard()),
+            _Ordered(1, _RouteCard()),
+          ],
+        ),
       ),
     );
   }
@@ -151,6 +175,8 @@ class _Ordered extends StatelessWidget {
   );
 }
 
+/// Başlık ve (debug) geliştirici düğmesi. İkisi ayrı okuma sırası
+/// anahtarı taşır; geliştirici düğmesi kullanıcı düğmelerinden sonra okunur.
 class _Header extends StatelessWidget {
   const _Header();
 
@@ -161,53 +187,63 @@ class _Header extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
-          child: Semantics(
-            header: true,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l10n.appTitle,
-                  style: text.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
+          child: _Ordered(
+            3,
+            Semantics(
+              header: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.appTitle,
+                    style: text.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  l10n.appSubtitle,
-                  style: text.titleSmall?.copyWith(
-                    color: AppColors.textSecondary,
+                  const SizedBox(height: 2),
+                  Text(
+                    l10n.appSubtitle,
+                    style: text.titleSmall?.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
-        if (kDebugMode) const _DebugButton(),
+        if (kDebugMode) const _Ordered(_debugOrder, _DebugButton()),
       ],
     );
   }
 }
 
-/// Mikrofon kullanmadan hedef seçimi: dokununca kayıtlı yerlerin listesi
-/// açılır ([PlacePickerPage]); seçilen yere rota hesaplanır.
-class _ManualLocationCard extends GetView<HomeController> {
-  const _ManualLocationCard();
+/// Mikrofon kullanmadan seçim kartı; dokununca kayıtlı yerlerin listesi
+/// açılır ([PlacePickerPage]). İki ayrı kart: "Listeden hedef seç" seçilen
+/// yere rota hesaplar; "Konumumu listeden seç" kart okutulamadığında
+/// başlangıç konumunu belirler (ilk okunan kart doğrular).
+class _ListCard extends GetView<HomeController> {
+  final bool _location;
 
-  Future<void> _open(BuildContext context) =>
-      openPlacePicker(context, controller);
+  const _ListCard.destination() : _location = false;
+  const _ListCard.location() : _location = true;
+
+  Future<void> _open(BuildContext context) => _location
+      ? openLocationPicker(context, controller)
+      : openPlacePicker(context, controller);
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final title = _location ? l10n.pickLocation : l10n.manualSelect;
     return Semantics(
       container: true,
       button: true,
       enabled: true,
       focusable: true,
-      label: l10n.manualSelect,
-      hint: l10n.manualSelectHint,
+      label: title,
+      hint: _location ? l10n.pickLocationHint : l10n.manualSelectHint,
       excludeSemantics: true,
       onTap: () => _open(context),
       child: Card(
@@ -226,8 +262,10 @@ class _ManualLocationCard extends GetView<HomeController> {
                       color: AppColors.background,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(
-                      Icons.list_alt_outlined,
+                    child: Icon(
+                      _location
+                          ? Icons.my_location_outlined
+                          : Icons.list_alt_outlined,
                       color: AppColors.petrol,
                     ),
                   ),
@@ -237,7 +275,7 @@ class _ManualLocationCard extends GetView<HomeController> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          l10n.manualSelect,
+                          title,
                           style: text.titleMedium?.copyWith(
                             fontWeight: FontWeight.w700,
                             color: AppColors.textPrimary,
@@ -245,7 +283,9 @@ class _ManualLocationCard extends GetView<HomeController> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          l10n.manualSelectSubtitle,
+                          _location
+                              ? l10n.pickLocationSubtitle
+                              : l10n.manualSelectSubtitle,
                           style: text.bodyMedium?.copyWith(
                             color: AppColors.textSecondary,
                           ),
@@ -508,7 +548,7 @@ class _TransitionButton extends GetView<HomeController> {
     return Semantics(
       button: true,
       label: label,
-      hint: '${option.here.name}, $distance.',
+      hint: '${shortPlaceName(option.here.name)}, $distance.',
       excludeSemantics: true,
       onTap: () => controller.chooseTransition(option),
       child: FilledButton.icon(
@@ -546,7 +586,7 @@ class _NfcCard extends GetView<HomeController> {
                   AppColors.error,
                   nfcState == NfcState.unsupported
                       ? l10n.nfcMissingShort
-                      : "NFC kapalı: Ayarlar'dan açın",
+                      : l10n.nfcOffShort,
                 )
               : scanning
               ? _Status(Icons.nfc, AppColors.success, l10n.nfcScanning)
@@ -584,8 +624,9 @@ class _NfcCard extends GetView<HomeController> {
               AppColors.success,
               l10n.locVerified(shortPlaceName(node?.name ?? '')),
             ),
+            // Merdivenle kat değişti ya da konum listeden seçildi.
             LocationStatus.estimated => _Status(
-              Icons.stairs_outlined,
+              Icons.location_searching,
               AppColors.warning,
               l10n.locEstimated(shortPlaceName(node?.name ?? '')),
             ),

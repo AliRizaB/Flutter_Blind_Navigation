@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 
 import 'package:flutter_blind_navigation/l10n/l10n.dart';
 import 'package:flutter_blind_navigation/modules/home/home_controller.dart';
+import 'package:flutter_blind_navigation/modules/home/home_layout.dart';
 import 'package:flutter_blind_navigation/repository/settings_repository.dart';
 import 'package:flutter_blind_navigation/service/database_service.dart';
 import 'package:flutter_blind_navigation/service/haptics.dart';
@@ -44,8 +45,7 @@ String _spokenMulti(List<String> lines) => [
 ].join(' ');
 
 /// v12: yolculukta "Tekrar et" yalnızca bulunulan adımı okur.
-String _currentStep(List<String> lines) =>
-    '${lines[1]} ${l10n.continueHint}';
+String _currentStep(List<String> lines) => '${lines[1]} ${l10n.continueHint}';
 
 /// Tek talimatlı rota: talimat sayısı söylenmez. v12: "Tekrar et" ipucu
 /// ekranda kalır, okunmaz.
@@ -631,10 +631,37 @@ void main() {
   });
 
   group('NFC durumu', () {
-    test('NFC açıksa tarama kendiliğinden başlar, bir şey söylenmez', () async {
+    // Önceden NFC açıkken açılış tamamen sessizdi; TalkBack kullanmayan biri
+    // uygulamanın hazır olup olmadığını bilemiyordu (erişilebilirlik M6).
+    test('NFC açıksa tarama kendiliğinden başlar; TalkBack kapalıyken yalnızca '
+        'hazır olduğu söylenir', () async {
       await settle();
       expect(nfc.isScanning.value, isTrue);
       expect(nfc.startCalls, 1);
+      expect(tts.spoken, [l10n.appReady]);
+    });
+
+    test('TalkBack açıkken açılışta bir şey söylenmez', () async {
+      controller.screenReaderOn = () => true;
+      await settle();
+      expect(nfc.isScanning.value, isTrue);
+      expect(tts.spoken, isEmpty);
+    });
+
+    test('ekran tanıtımı kapalıysa hazır mesajı söylenmez', () async {
+      Get.reset();
+      setUpWith(
+        tables: {
+          ...realCardTables(),
+          DBConstants.settingsTable: [
+            {
+              DBConstants.settingKey: SettingKeys.screenDescription,
+              DBConstants.settingValue: ScreenDescription.off.name,
+            },
+          ],
+        },
+      );
+      await settle();
       expect(tts.spoken, isEmpty);
     });
 
